@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { AUDIT_AREA_NAMES, AUDIT_STATUSES } from '../services/audit.service.js';
 
 // Common schemas
 export const idSchema = z.string().min(1);
@@ -300,7 +301,10 @@ export const listAuditLogSchema = z
     operation: z.string().optional(),
     entityType: z.string().optional(),
     entityId: idSchema.optional(),
-    status: z.enum(['success', 'failure']).optional(),
+    area: z.enum(AUDIT_AREA_NAMES).optional(),
+    actor: z.string().trim().min(1).max(200).optional(),
+    includeInternal: z.boolean().optional(),
+    status: z.enum(AUDIT_STATUSES).optional(),
     startDate: timestampSchema.optional(),
     endDate: timestampSchema.optional(),
     limit: z.number().int().min(1).max(200).default(100),

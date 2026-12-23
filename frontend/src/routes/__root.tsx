@@ -2,7 +2,7 @@ import { createRootRoute, Outlet, Link, useMatchRoute, useRouterState } from '@t
 import { TanStackRouterDevtools } from '@tanstack/router-devtools';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faChartLine, faShield, faCertificate, faLayerGroup, faBook, faTerminal, faServer } from '@fortawesome/free-solid-svg-icons';
+import { faChartLine, faShield, faCertificate, faLayerGroup, faBook, faTerminal, faServer, faClipboardList } from '@fortawesome/free-solid-svg-icons';
 import { ChevronDown, Menu, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import packageJson from '../../../package.json';
@@ -21,7 +21,7 @@ function RootComponent() {
   const matchRoute = useMatchRoute();
   const locationSearch = useRouterState({ select: (state) => state.location.search as { zone?: unknown } });
   const isPkiActive = Boolean(matchRoute({ to: '/cas', fuzzy: true }) || matchRoute({ to: '/certificates', fuzzy: true }));
-  const isOperationsActive = Boolean(matchRoute({ to: '/integrations', fuzzy: true }) || matchRoute({ to: '/api-docs', fuzzy: true }));
+  const isOperationsActive = Boolean(matchRoute({ to: '/integrations', fuzzy: true }) || matchRoute({ to: '/audit', fuzzy: true }) || matchRoute({ to: '/api-docs', fuzzy: true }));
   const sshSearch = () => {
     const currentZone = typeof locationSearch.zone === 'string' ? locationSearch.zone : undefined;
     if (currentZone) return { zone: currentZone };
@@ -77,6 +77,7 @@ function RootComponent() {
                 </Link>
                 <TopNavMenu label="Operations" icon={faServer} active={isOperationsActive}>
                   <NavMenuLink to="/integrations" icon={faServer} label="Integrations" />
+                  <NavMenuLink to="/audit" icon={faClipboardList} label="Audit log" />
                   <NavMenuLink to="/api-docs" icon={faBook} label="API documentation" />
                 </TopNavMenu>
               </div>
@@ -104,6 +105,7 @@ function RootComponent() {
                 <MobileNavLink to="/certificates/bulk" icon={faLayerGroup} label="Bulk operations" onNavigate={() => setMobileNavOpen(false)} />
                 <MobileNavLink to="/ssh" search={sshSearch} icon={faTerminal} label="SSH certificate manager" onNavigate={() => setMobileNavOpen(false)} />
                 <MobileNavLink to="/integrations" icon={faServer} label="Integrations" onNavigate={() => setMobileNavOpen(false)} />
+                <MobileNavLink to="/audit" icon={faClipboardList} label="Audit log" onNavigate={() => setMobileNavOpen(false)} />
                 <MobileNavLink to="/api-docs" icon={faBook} label="API documentation" onNavigate={() => setMobileNavOpen(false)} />
               </div>
             </div>
@@ -150,7 +152,7 @@ function TopNavMenu({ label, icon, active, children }: { label: string; icon: ty
   );
 }
 
-function NavMenuLink({ to, icon, label }: { to: '/cas' | '/certificates' | '/certificates/bulk' | '/integrations' | '/api-docs'; icon: typeof faShield; label: string }) {
+function NavMenuLink({ to, icon, label }: { to: '/cas' | '/certificates' | '/certificates/bulk' | '/integrations' | '/audit' | '/api-docs'; icon: typeof faShield; label: string }) {
   return (
     <Link
       to={to}
@@ -164,7 +166,7 @@ function NavMenuLink({ to, icon, label }: { to: '/cas' | '/certificates' | '/cer
   );
 }
 
-function MobileNavLink({ to, search, icon, label, onNavigate }: { to: '/' | '/cas' | '/certificates' | '/certificates/bulk' | '/ssh' | '/integrations' | '/api-docs'; search?: () => { zone?: string }; icon: typeof faShield; label: string; onNavigate: () => void }) {
+function MobileNavLink({ to, search, icon, label, onNavigate }: { to: '/' | '/cas' | '/certificates' | '/certificates/bulk' | '/ssh' | '/integrations' | '/audit' | '/api-docs'; search?: () => { zone?: string }; icon: typeof faShield; label: string; onNavigate: () => void }) {
   return (
     <Link
       to={to}

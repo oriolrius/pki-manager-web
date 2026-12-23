@@ -13,6 +13,7 @@ const pageTitles: Record<string, string> = {
   '/certificates/$id': 'Certificate Details',
   '/clusters': 'Kubernetes Clusters',
   '/integrations': 'Integrations',
+  '/audit': 'Audit Log',
   '/api-docs': 'API Documentation',
   '/ssh': 'SSH Certificate Manager',
   '/ssh/cas': 'SSH Certificate Authorities',
