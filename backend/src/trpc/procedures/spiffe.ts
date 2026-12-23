@@ -1,0 +1,34 @@
+import { TRPCError } from '@trpc/server';
+import { z } from 'zod';
+import { router, protectedProcedure, spiffeAdminProcedure, spiffeChangesAllowed } from '../init.js';
+import type { Context } from '../context.js';
+import { getSpiffeService, SpiffeError, type SpiffeErrorCode } from '../../services/spiffe.service.js';
+
+const CODE: Record<SpiffeErrorCode, TRPCError['code']> = {
+  NOT_FOUND: 'NOT_FOUND', CONFLICT: 'CONFLICT', INVALID: 'BAD_REQUEST', STOPPED: 'CONFLICT', FORBIDDEN: 'FORBIDDEN', RATE_LIMITED: 'TOO_MANY_REQUESTS',
+};
+const run = async <T>(fn: () => Promise<T>): Promise<T> => {
+  try { return await fn(); } catch (e) {
+    if (e instanceof SpiffeError) throw new TRPCError({ code: CODE[e.code], message: e.message });
+    throw e;
+  }
+};
+const svc = (ctx: Context) => ({ db: ctx.db, ipAddress: ctx.req.ip });
+const sub = (ctx: unknown) => (ctx as { user?: { sub?: string } }).user?.sub;
+const name = z.string().min(1).max(255);
+
+/** SPIFFE trust domains (decision-020). */
+export const spiffeRouter = router({
+  /** Whether this installation permits changes (OIDC, or ALLOW_UNAUTHENTICATED_SPIFFE=true). */
+  policy: protectedProcedure.query(() => ({ changesAllowed: spiffeChangesAllowed() })),
+  list: protectedProcedure.query(({ ctx }) => getSpiffeService().list(svc(ctx))),
+  get: protectedProcedure.input(z.object({ name })).query(({ ctx, input }) => run(() => getSpiffeService().get(svc(ctx), input.name))),
+  create: spiffeAdminProcedure
+    .input(z.object({ name, serverAddress: z.string().min(1).max(253), pkiUrl: z.string().min(1).max(512), pkiTlsCaPem: z.string().max(32_768).optional() }))
+    .mutation(({ ctx, input }) => run(() => getSpiffeService().create(svc(ctx), { ...input, createdBy: sub(ctx) }))),
+  renewKit: spiffeAdminProcedure.input(z.object({ name })).mutation(({ ctx, input }) => run(() => getSpiffeService().renewKit(svc(ctx), input.name, sub(ctx)))),
+  revokeToken: spiffeAdminProcedure.input(z.object({ name, tokenId: z.string().uuid() }))
+    .mutation(({ ctx, input }) => run(() => getSpiffeService().revokeToken(svc(ctx), input.name, input.tokenId))),
+  setStatus: spiffeAdminProcedure.input(z.object({ name, status: z.enum(['active', 'stopped', 'archived']) }))
+    .mutation(({ ctx, input }) => run(() => getSpiffeService().setStatus(svc(ctx), input.name, input.status))),
+});

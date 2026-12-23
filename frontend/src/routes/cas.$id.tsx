@@ -1,6 +1,6 @@
 import { useCurrentTime } from '@/lib/use-current-time';
 import type { RouterInputs } from '../lib/trpc';
-import { createFileRoute, useNavigate } from '@tanstack/react-router';
+import { createFileRoute, Link as RouterLink, useNavigate } from '@tanstack/react-router';
 import { trpc } from '@/lib/trpc';
 import { getApiUrl } from '@/lib/config';
 import { downloadFile } from '@/lib/download';
@@ -10,6 +10,8 @@ import { ArrowLeft, XCircle, Trash2, Calendar, Key, Database, Award, Link, Check
 import { useState } from 'react';
 import { useToast, useConfirm } from '@/components/ui';
 import { KEY_STORE_NAME } from '@/lib/key-store';
+import { Callout } from '@/components/ssh/Callout';
+import { domainOfSubject } from '@/lib/spiffe';
 
 export const Route = createFileRoute('/cas/$id')({
   component: CADetail,
@@ -68,8 +70,10 @@ function CADetail() {
   // CA private-key export is off unless the server sets ALLOW_CA_KEY_EXPORT=true (admin only).
   const keyExportPolicy = trpc.ca.keyExportPolicy.useQuery();
   const keyExportEnabled = keyExportPolicy.data?.enabled ?? false;
-  const keyExportAllowed = keyExportPolicy.data?.allowed ?? false;
-  const keyExportNote = keyExportEnabled
+  // A CA of a workload domain has a non-exportable key, whatever the policy says.
+  const reserved = (caQuery.data?.purpose ?? 'general') !== 'general';
+  const keyExportAllowed = !reserved && (keyExportPolicy.data?.allowed ?? false);
+  const keyExportNote = reserved ? 'The key of this CA cannot be exported.' : keyExportEnabled
     ? 'CA private key export needs the admin role.'
     : 'CA private key export is disabled on this server (ALLOW_CA_KEY_EXPORT=false). Keystore formats are not available.';
 
@@ -527,7 +531,7 @@ function CADetail() {
         </button>
 
         <div className="flex flex-wrap items-center gap-2">
-          {ca.status === 'active' && (
+          {!reserved && ca.status === 'active' && (
             <button
               onClick={handleRevoke}
               disabled={revokeMutation.isPending}
@@ -538,6 +542,7 @@ function CADetail() {
             </button>
           )}
 
+          {!reserved && (
           <button
             onClick={handleDelete}
             disabled={deleteMutation.isPending}
@@ -546,8 +551,16 @@ function CADetail() {
             <Trash2 className="h-4 w-4" />
             Delete
           </button>
+          )}
         </div>
       </div>
+
+      {reserved && (
+        <Callout title={`This CA belongs to the workload domain ${domainOfSubject(ca.subjectDn)}`}>
+          It cannot issue certificates, its key cannot be exported, and you cannot revoke or delete it here.{' '}
+          <RouterLink to="/spiffe/domain" search={{ domain: domainOfSubject(ca.subjectDn) ?? '' }} className="underline">Go to the domain</RouterLink>
+        </Callout>
+      )}
 
       <section aria-label="Export certificate authority" className="rounded-lg border bg-card p-4 text-card-foreground">
         <div className="flex flex-wrap items-start gap-4">

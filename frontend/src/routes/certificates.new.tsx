@@ -29,7 +29,7 @@ function NewCertificate() {
     sanEmail: [''],
   });
 
-  const casQuery = trpc.ca.list.useQuery({ limit: 100, offset: 0 });
+  const casQuery = trpc.ca.list.useQuery({ status: 'active', purpose: 'general', limit: 100, offset: 0 });
   const issueMutation = trpc.certificate.issue.useMutation();
 
   const generateRandomData = () => {
@@ -163,7 +163,7 @@ function NewCertificate() {
               className="w-full px-3 py-2 border rounded-md bg-background"
             >
               <option value="">Select a CA</option>
-              {casQuery.data?.filter(ca => ca.status === 'active').map(ca => {
+              {casQuery.data?.map(ca => {
                 const cnMatch = ca.subject.match(/CN=([^,]+)/);
                 const cn = cnMatch ? cnMatch[1] : ca.subject;
                 return (

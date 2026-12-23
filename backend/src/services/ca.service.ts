@@ -10,11 +10,14 @@ import { findForgeExtension, parseCertificate } from '../crypto/x509.js';
 import { logger } from '../lib/logger.js';
 import type { DistinguishedName } from '../crypto/types.js';
 import type { ServiceContext } from './types.js';
-import { isKeyStoreUnavailable } from '../keystore/errors.js';
+import { CaPurposeError, isKeyStoreUnavailable } from '../keystore/errors.js';
+
+export type CaPurpose = 'general' | 'spiffe_root' | 'spiffe_node';
 
 // Types for CA Service inputs and outputs
 export interface ListCAsParams {
   status?: 'active' | 'revoked' | 'expired';
+  purpose?: CaPurpose;
   search?: string;
   sortBy?: 'name' | 'issuedDate' | 'expiryDate';
   sortOrder?: 'asc' | 'desc';
@@ -31,6 +34,7 @@ export interface CAListItem {
   notAfter: string;
   status: 'active' | 'revoked' | 'expired';
   certificateCount: number;
+  purpose: CaPurpose;
   createdAt: string;
 }
 
@@ -53,6 +57,7 @@ export interface CADetails {
   };
   certificatePem: string;
   issuedCertificateCount: number;
+  purpose: CaPurpose;
   revocationDate?: string;
   revocationReason?: string | null;
   kmsCertificateId?: string;
@@ -130,6 +135,7 @@ export class CAService {
   async list(ctx: ServiceContext, params?: ListCAsParams): Promise<CAListItem[]> {
     const {
       status,
+      purpose,
       search,
       sortBy = 'issuedDate',
       sortOrder = 'desc',
@@ -156,6 +162,8 @@ export class CAService {
         conditions.push(eq(certificateAuthorities.status, status));
       }
     }
+
+    if (purpose) conditions.push(eq(certificateAuthorities.purpose, purpose));
 
     if (search) {
       const searchPattern = `%${search}%`;
@@ -212,6 +220,7 @@ export class CAService {
           notAfter: ca.notAfter.toISOString(),
           status: computedStatus,
           certificateCount: Number(certCount[0]?.count || 0),
+          purpose: ca.purpose,
           createdAt: ca.createdAt.toISOString(),
         };
       }),
@@ -356,6 +365,7 @@ export class CAService {
       },
       certificatePem,
       issuedCertificateCount: Number(certCount[0]?.count || 0),
+      purpose: caRecord.purpose,
       revocationDate: caRecord.revocationDate?.toISOString(),
       revocationReason: caRecord.revocationReason,
       kmsCertificateId: caRecord.kmsCertificateId,
@@ -368,7 +378,7 @@ export class CAService {
   /**
    * Create a new CA
    */
-  async create(ctx: ServiceContext, params: CreateCAParams): Promise<CreateCAResult> {
+  async create(ctx: ServiceContext, params: CreateCAParams, purpose: CaPurpose = 'general'): Promise<CreateCAResult> {
     const caId = randomUUID();
     const kmsService = getKMSService();
 
@@ -396,7 +406,7 @@ export class CAService {
       // - keyUsage: keyCertSign, crlSign (required, critical) - allows signing certificates and CRLs
       // - subjectKeyIdentifier: hash - helps identify certificates issued by this CA
       const caExtensions = `[ v3_ca ]
-basicConstraints=critical,CA:TRUE
+basicConstraints=critical,CA:TRUE${purpose === 'spiffe_root' ? ',pathlen:1' : purpose === 'spiffe_node' ? ',pathlen:0' : ''}
 keyUsage=critical,keyCertSign,crlSign
 subjectKeyIdentifier=hash
 `;
@@ -408,6 +418,7 @@ subjectKeyIdentifier=hash
         entityId: caId,
         keyAlgorithm: params.keyAlgorithm,
         x509Extensions: caExtensions,
+        nonExportableKey: purpose !== 'general',
       });
 
       // Convert certificate data from hex to PEM
@@ -448,6 +459,7 @@ subjectKeyIdentifier=hash
         notBefore: notBefore,
         notAfter: notAfter,
         status: 'active',
+        purpose,
         createdAt: new Date(),
         updatedAt: new Date(),
       });
@@ -462,6 +474,7 @@ subjectKeyIdentifier=hash
         details: JSON.stringify({
           subject: subjectName,
           keyAlgorithm: params.keyAlgorithm,
+          purpose,
           validityYears: params.validityYears,
           serialNumber: certMetadata.serialNumber,
           kmsPrivateKeyId: certInfo.privateKeyId,
@@ -530,6 +543,8 @@ subjectKeyIdentifier=hash
     }
 
     const caRecord = ca[0];
+
+    if (caRecord.purpose !== 'general') throw new CaPurposeError();
 
     // Validate CA is not already revoked
     if (caRecord.status === 'revoked') {
@@ -637,7 +652,7 @@ subjectKeyIdentifier=hash
   /**
    * Delete a CA
    */
-  async delete(ctx: ServiceContext, params: DeleteCAParams): Promise<DeleteCAResult> {
+  async delete(ctx: ServiceContext, params: DeleteCAParams, reserved = false): Promise<DeleteCAResult> {
     // Retrieve CA from database
     const ca = await ctx.db
       .select()
@@ -651,6 +666,8 @@ subjectKeyIdentifier=hash
 
     const caRecord = ca[0];
     const now = new Date();
+    // `reserved`: the domain service removes the CAs of a domain that it could not complete.
+    if (caRecord.purpose !== 'general' && !reserved) throw new CaPurposeError();
 
     // Validate CA is revoked or expired (unless forceDelete is true)
     // forceDelete allows removing orphaned DB records when KMS data is missing

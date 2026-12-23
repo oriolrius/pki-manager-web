@@ -33,6 +33,7 @@ import {
 
 // Request/Response types
 interface ListCAsQuery {
+  purpose?: 'general' | 'spiffe_root' | 'spiffe_node';
   status?: 'active' | 'revoked' | 'expired';
   search?: string;
   sortBy?: 'name' | 'issuedDate' | 'expiryDate';
@@ -206,6 +207,11 @@ export async function caRoutes(fastify: FastifyInstance): Promise<void> {
             enum: ['active', 'revoked', 'expired'],
             description: 'Filter by CA status',
           },
+          purpose: {
+            type: 'string',
+            enum: ['general', 'spiffe_root', 'spiffe_node'],
+            description: 'Filter by purpose: only a general CA issues certificates for you',
+          },
           search: {
             type: 'string',
             description: 'Search by subject DN',
@@ -254,6 +260,7 @@ export async function caRoutes(fastify: FastifyInstance): Promise<void> {
                   notAfter: { type: 'string', format: 'date-time' },
                   status: { type: 'string', enum: ['active', 'revoked', 'expired'] },
                   certificateCount: { type: 'integer' },
+                  purpose: { type: 'string', enum: ['general', 'spiffe_root', 'spiffe_node'], description: 'A SPIFFE CA signs only for its trust domain' },
                   createdAt: { type: 'string', format: 'date-time' },
                 },
               },
@@ -272,12 +279,12 @@ export async function caRoutes(fastify: FastifyInstance): Promise<void> {
       },
     },
   }, async (request, reply) => {
-    const { status, search, sortBy, sortOrder, limit = 50, offset = 0 } = request.query;
+    const { status, purpose, search, sortBy, sortOrder, limit = 50, offset = 0 } = request.query;
 
     try {
       const items = await caService.list(
         { db, ipAddress: request.ip },
-        { status, search, sortBy, sortOrder, limit: limit + 1, offset }
+        { status, purpose, search, sortBy, sortOrder, limit: limit + 1, offset }
       );
 
       // Determine if there are more items
@@ -404,6 +411,7 @@ export async function caRoutes(fastify: FastifyInstance): Promise<void> {
             },
             certificatePem: { type: 'string' },
             issuedCertificateCount: { type: 'integer' },
+            purpose: { type: 'string', enum: ['general', 'spiffe_root', 'spiffe_node'], description: 'A SPIFFE CA signs only for its trust domain' },
             revocationDate: { type: 'string', format: 'date-time', nullable: true },
             revocationReason: { type: 'string', nullable: true },
             createdAt: { type: 'string', format: 'date-time' },

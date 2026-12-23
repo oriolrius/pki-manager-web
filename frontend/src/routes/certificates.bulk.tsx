@@ -35,7 +35,7 @@ function BulkCertificates() {
     results: BulkResult[];
   } | null>(null);
 
-  const casQuery = trpc.ca.list.useQuery({ limit: 100, offset: 0 });
+  const casQuery = trpc.ca.list.useQuery({ status: 'active', purpose: 'general', limit: 100, offset: 0 });
   const bulkIssueMutation = trpc.certificate.bulkIssue.useMutation();
 
   // Update localStorage when CA selection changes
@@ -110,7 +110,7 @@ server,api.example.com,Acme Corp,US,api.example.com;192.168.1.10,825`;
                 disabled={casQuery.isLoading}
               >
                 <option value="">{casQuery.isLoading ? 'Loading CAs...' : 'Select a CA'}</option>
-                {casQuery.data?.filter(ca => ca.status === 'active').map((ca) => {
+                {casQuery.data?.map((ca) => {
                   // Parse subject DN to extract Common Name
                   const cnMatch = ca.subject.match(/CN=([^,]+)/);
                   const commonName = cnMatch ? cnMatch[1] : ca.subject;

@@ -8,6 +8,7 @@ import { searchRouter } from './procedures/search.js';
 import { dashboardRouter } from './procedures/dashboard.js';
 import { sshRouter } from './procedures/ssh.js';
 import { integrationRouter } from './procedures/integration.js';
+import { spiffeRouter } from './procedures/spiffe.js';
 import { clusterRouter } from './procedures/cluster.js';
 
 export const appRouter = router({
@@ -28,6 +29,7 @@ export const appRouter = router({
   dashboard: dashboardRouter,
   ssh: sshRouter,
   integration: integrationRouter,
+  spiffe: spiffeRouter,
   // Backward-compatible Kubernetes API.
   cluster: clusterRouter,
 });

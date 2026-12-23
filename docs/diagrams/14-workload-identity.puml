@@ -1,0 +1,22 @@
+@startuml 14-workload-identity
+!include ../ssh/explainer/diagrams/theme-oriolrius.puml
+title Who signs what in a workload domain
+left to right direction
+node "**Machine of PKI Manager**" as m1 {
+  component "**PKI Manager**\nchecks and builds" as pki
+  database "**OpenBao Transit**\nroot key, 10 years" as bao
+}
+node "**Machine of the identity server**" as m2 {
+  component "**SPIRE server**\nintermediate key, 7 days" as spire
+  storage "**server-data**\nkeys, hosts, rules" as vol
+}
+node "**Your hosts**" as m3 {
+  component "**SPIRE agent**" as agent
+  component "**Your programs**\nidentities, 1 hour" as app
+}
+pki --> bao : sign
+spire --> pki : ask for an intermediate\n(token of the domain)
+spire --> vol
+agent --> spire : ask for identities\n(port 8081)
+app --> agent : Workload API
+@enduml

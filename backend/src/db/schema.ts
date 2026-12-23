@@ -34,6 +34,8 @@ export const certificateAuthorities = sqliteTable(
       .default('active'),
     revocationDate: integer('revocation_date', { mode: 'timestamp' }),
     revocationReason: text('revocation_reason'),
+    // What the CA may sign (decision-020). A SPIFFE CA signs only through the internal profiles.
+    purpose: text('purpose', { enum: ['general', 'spiffe_root', 'spiffe_node'] }).notNull().default('general'),
 
     // Metadata
     createdAt: integer('created_at', { mode: 'timestamp' })
@@ -136,7 +138,7 @@ export const integrations = sqliteTable(
     caId: text('ca_id')
       .notNull()
       .references(() => certificateAuthorities.id, { onDelete: 'restrict' }),
-    kind: text('kind', { enum: ['kubernetes', 'scep', 'generic'] }).notNull().default('generic'),
+    kind: text('kind', { enum: ['kubernetes', 'scep', 'generic', 'spire'] }).notNull().default('generic'),
     // SHA-256 hash of the high-entropy bearer token. Shown once at creation.
     tokenHash: text('token_hash').notNull(),
     // First 12 characters of the token for display and candidate lookup.
@@ -158,6 +160,40 @@ export const integrations = sqliteTable(
     revokedIdx: index('idx_integrations_revoked').on(table.revokedAt),
   })
 );
+
+// SPIFFE trust domains (decision-020). The name never changes; a domain is archived, not deleted.
+export const spiffeTrustDomains = sqliteTable('spiffe_trust_domains', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull().unique(),
+  caId: text('ca_id').notNull().unique().references(() => certificateAuthorities.id, { onDelete: 'restrict' }),
+  nodeCaId: text('node_ca_id').notNull().unique().references(() => certificateAuthorities.id, { onDelete: 'restrict' }),
+  // stopped: no new intermediate; it can start again. archived: final.
+  status: text('status', { enum: ['active', 'stopped', 'archived'] }).notNull().default('active'),
+  serverAddress: text('server_address').notNull(),
+  pkiUrl: text('pki_url').notNull(),
+  // CA of the PKI Manager address, when it is not a public one.
+  pkiTlsCaPem: text('pki_tls_ca_pem'),
+  createdAt: integer('created_at', { mode: 'timestamp' }).notNull().default(sql`(unixepoch())`),
+  updatedAt: integer('updated_at', { mode: 'timestamp' }).notNull().default(sql`(unixepoch())`),
+});
+
+// Each intermediate CA that a domain root signed for a SPIRE server.
+export const spiffeIntermediates = sqliteTable('spiffe_intermediates', {
+  id: text('id').primaryKey(),
+  domainId: text('domain_id').notNull().references(() => spiffeTrustDomains.id, { onDelete: 'restrict' }),
+  integrationId: text('integration_id').references(() => integrations.id, { onDelete: 'restrict' }),
+  serialNumber: text('serial_number').notNull().unique(),
+  certificatePem: text('certificate_pem').notNull(),
+  notBefore: integer('not_before', { mode: 'timestamp' }).notNull(),
+  notAfter: integer('not_after', { mode: 'timestamp' }).notNull(),
+  ipAddress: text('ip_address'),
+  createdAt: integer('created_at', { mode: 'timestamp' }).notNull().default(sql`(unixepoch())`),
+}, (table) => ({
+  domainIdx: index('idx_spiffe_intermediates_domain').on(table.domainId, table.createdAt),
+}));
+
+export type SpiffeTrustDomain = typeof spiffeTrustDomains.$inferSelect;
+export type SpiffeIntermediate = typeof spiffeIntermediates.$inferSelect;
 
 // Backend-owned RA bindings. Gateway requests never select a KMS key identifier.
 export const integrationRAs = sqliteTable('integration_ras', {

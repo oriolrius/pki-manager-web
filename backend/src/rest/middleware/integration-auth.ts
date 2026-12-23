@@ -3,13 +3,13 @@ import { rateLimitOk } from './ssh-rate-limit.js';
 import type { FastifyRequest, FastifyReply } from 'fastify';
 import { db } from '../../db/client.js';
 import { setAuditActor, integrationActor } from '../../lib/audit-actor.js';
-import { getIntegrationService } from '../../services/integration.service.js';
+import { getIntegrationService, type IntegrationKind } from '../../services/integration.service.js';
 
 declare module 'fastify' {
   interface FastifyRequest {
     externalAudited?: boolean;
     externalErrorCode?: string;
-    integration?: { id: string; name: string; caId: string; kind: 'kubernetes' | 'scep' | 'generic' };
+    integration?: { id: string; name: string; caId: string; kind: IntegrationKind };
   }
 }
 
@@ -36,6 +36,11 @@ export async function integrationAuthPreHandler(
     reply.code(401).send({
       error: { code: 'UNAUTHORIZED', message: 'Invalid or revoked service token' },
     });
+    return;
+  }
+  // A SPIRE token works only on the upstream routes of its trust domain (spire.routes.ts).
+  if (integration.kind === 'spire') {
+    reply.code(403).send({ error: { code: 'FORBIDDEN', message: 'This token is for a SPIRE server only' } });
     return;
   }
   req.integration = integration;

@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import type { ComponentType } from 'react';
+import type { ComponentType, ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Route } from './cas.$id';
 import { downloadFile } from '@/lib/download';
@@ -7,17 +7,19 @@ import { downloadFile } from '@/lib/download';
 vi.mock('@tanstack/react-router', () => ({
   createFileRoute: () => (options: Record<string, unknown>) => ({ options, useParams: () => ({ id: 'test-ca' }) }),
   useNavigate: () => vi.fn(),
+  Link: ({ children, search }: { children: ReactNode; search: { domain: string } }) => <a href={search.domain}>{children}</a>,
 }));
 vi.mock('@/lib/download', () => ({ downloadFile: vi.fn().mockResolvedValue(undefined) }));
 vi.mock('@/lib/config', () => ({ getApiUrl: () => 'https://pki.example/trpc' }));
 vi.mock('@/components/ui', () => ({ useToast: () => ({ error: vi.fn() }), useConfirm: () => vi.fn() }));
 const request = vi.hoisted(() => ({ paused: false }));
+const ca = vi.hoisted(() => ({ purpose: 'general', subjectDn: 'CN=Root' }));
 const policy = vi.hoisted(() => ({ data: { enabled: true, allowed: true } as { enabled: boolean; allowed: boolean } }));
 vi.mock('@/lib/trpc', () => ({ trpc: {
   useUtils: () => ({}),
   ca: {
     getById: { useQuery: () => request.paused ? { isPending: true, isLoading: false } : ({ data: {
-      id: 'test-ca', subjectDn: 'CN=Root', serialNumber: '1234', keyAlgorithm: 'RSA-2048',
+      id: 'test-ca', ...ca, serialNumber: '1234', keyAlgorithm: 'RSA-2048',
       status: 'active', kmsKeyId: 'kms-key', notBefore: '2026-01-01', notAfter: '2036-01-01',
       createdAt: '2026-01-01', updatedAt: '2026-01-01', certificatePem: 'certificate',
     } }) },
@@ -115,4 +117,14 @@ describe('CA private key export policy', () => {
     expect(screen.getByRole('option', { name: /P12 - PKCS#12 Keystore/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /format=p12-keystore/ })).toBeInTheDocument();
   });
+});
+
+it('offers no action on a CA of a workload domain, also when key export is permitted', () => {
+  Object.assign(ca, { purpose: 'spiffe_root', subjectDn: 'CN=SPIFFE root,O=corp.example' });
+  render(<Page />);
+  expect(screen.getByRole('link', { name: 'Go to the domain' })).toHaveAttribute('href', 'corp.example');
+  expect(screen.queryByRole('button', { name: /Revoke/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /Delete/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole('option', { name: /Keystore/ })).not.toBeInTheDocument();
+  Object.assign(ca, { purpose: 'general', subjectDn: 'CN=Root' });
 });

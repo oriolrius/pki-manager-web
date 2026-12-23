@@ -139,6 +139,12 @@ No rate limiting is currently enforced. This may change in future versions.
     ],
     components: {
       securitySchemes: {
+        spireToken: {
+          type: 'apiKey',
+          in: 'header',
+          name: 'X-Vault-Token',
+          description: 'Token of a trust domain (Workload Identity). It works only on the two SPIRE upstream routes.',
+        },
         integrationToken: {
           type: 'http',
           scheme: 'bearer',

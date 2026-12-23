@@ -36,7 +36,8 @@ the list works from the first day.
 
 ## What it does not do
 
-- It makes root CAs only. There are no intermediate CAs.
+- It makes root CAs only. The one intermediate CA that it signs is for a SPIRE server
+  ([workload identity](workload-identity.md)).
 - CA keys are RSA (2048 or 4096 bits). Certificates that the CA signs can use ECDSA keys.
 - The CA key cannot be downloaded unless the server runs with `ALLOW_CA_KEY_EXPORT=true`. Then
   only an admin can do it, and each export is written to the audit log. The export also needs a

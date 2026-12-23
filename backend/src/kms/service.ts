@@ -19,7 +19,7 @@ import type { KeyPairIds, CertificateInfo } from './types.js';
 import { db } from '../db/client.js';
 import { auditLog } from '../db/schema.js';
 import { logger } from '../lib/logger.js';
-import { getX509KeyStore, type X509KeyStoreService } from '../keystore/x509-store.js';
+import { getX509KeyStore, type SpiffeIntermediateOptions, type X509KeyStoreService } from '../keystore/x509-store.js';
 import type { KeyStoreState, SignHash } from '../keystore/types.js';
 import { OpenBaoTransitConfigError } from '../openbao/x509-transit.js';
 
@@ -188,6 +188,7 @@ export class KMSService {
     keyAlgorithm?: string;
     x509Extensions?: string;
     preserveCsrKey?: boolean;
+    nonExportableKey?: boolean;
   }): Promise<CertificateInfo> {
     const result = await this.audited(
       'kms.sign_certificate', 'certificate', options.entityId ?? null,
@@ -197,6 +198,13 @@ export class KMSService {
     );
     logger.info({ certificateId: result.certificateId, subjectName: options.subjectName }, 'Signed certificate with OpenBao');
     return { certificateId: result.certificateId, certificateData: result.certificateData, privateKeyId: result.privateKeyId, publicKeyId: result.publicKeyId };
+  }
+
+  /** Intermediate CA for the SPIRE server of a trust domain (decision-020). */
+  async signSpiffeIntermediate(options: SpiffeIntermediateOptions, entityId: string) {
+    return this.audited('kms.sign_certificate', 'certificate', entityId,
+      { issuerCertificateId: options.issuerCertificateId, profile: 'spiffe-intermediate', trustDomain: options.trustDomain, seconds: options.seconds },
+      () => this.store.certifySpiffeIntermediate(options), (r) => ({ serialNumber: r.serialNumber }));
   }
 
   /** X.509 signature over `data` (CRLs): RSA PKCS#1 v1.5 or ECDSA DER. The key stays in OpenBao. */

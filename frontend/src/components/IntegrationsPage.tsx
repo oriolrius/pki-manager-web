@@ -1,13 +1,15 @@
+import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import { trpc } from '@/lib/trpc';
 import { useConfirm, useToast } from '@/components/ui';
+import { domainOfSubject } from '@/lib/spiffe';
 
 export function IntegrationsPage() {
   const utils = trpc.useUtils();
   const confirm = useConfirm();
   const toast = useToast();
   const integrationsQuery = trpc.integration.list.useQuery();
-  const casQuery = trpc.ca.list.useQuery({ limit: 100, offset: 0 });
+  const casQuery = trpc.ca.list.useQuery({ status: 'active', purpose: 'general', limit: 100, offset: 0 });
 
   const [showRegister, setShowRegister] = useState(false);
   const [name, setName] = useState('');
@@ -88,7 +90,7 @@ export function IntegrationsPage() {
             {integrationsQuery.data?.map((c) => (
               <tr key={c.id} className="border-t">
                 <td className="px-4 py-2 font-medium">{c.name}</td>
-                <td className="px-4 py-2">{c.kind === 'kubernetes' ? 'Kubernetes' : c.kind === 'scep' ? 'SCEP' : 'Generic'}</td>
+                <td className="px-4 py-2">{c.kind === 'kubernetes' ? 'Kubernetes' : c.kind === 'scep' ? 'SCEP' : c.kind === 'spire' ? 'SPIRE' : 'Generic'}</td>
                 <td className="px-4 py-2 truncate max-w-xs" title={c.caSubjectDn}>{c.caSubjectDn}</td>
                 <td className="px-4 py-2 font-mono text-xs">{c.tokenPrefix}…</td>
                 <td className="px-4 py-2">
@@ -99,7 +101,12 @@ export function IntegrationsPage() {
                 </td>
                 <td className="px-4 py-2">{c.certificatesCount}</td>
                 <td className="px-4 py-2 text-right">
-                  {c.status !== 'revoked' && (
+                  {c.kind === 'spire' && domainOfSubject(c.caSubjectDn) && (
+                    <Link to="/spiffe/domain" search={{ domain: domainOfSubject(c.caSubjectDn)! }} className="text-xs text-primary hover:underline">
+                      See the domain
+                    </Link>
+                  )}
+                  {c.status !== 'revoked' && c.kind !== 'spire' && (
                     <button
                       onClick={async () => {
                         const { confirmed } = await confirm({
@@ -167,11 +174,7 @@ export function IntegrationsPage() {
                 className="w-full px-3 py-2 border rounded bg-background"
               >
                 <option value="">Select CA…</option>
-                {casQuery.data
-                  ?.filter((ca) => ca.status === 'active')
-                  .map((ca) => (
-                    <option key={ca.id} value={ca.id}>{ca.subject}</option>
-                  ))}
+                {casQuery.data?.map((ca) => <option key={ca.id} value={ca.id}>{ca.subject}</option>)}
               </select>
             </div>
             {registerMutation.error && (

@@ -514,6 +514,7 @@ See [docker/.env.example](../../docker/.env.example) for full list. Key variable
 | `ALLOW_CA_KEY_EXPORT` | `false` | Enable audited PKCS#12/JKS CA keystore downloads for administrators. Set it before you create a CA that requires export. An existing non-exportable key stays non-exportable. CRL signing runs inside OpenBao. |
 | `OIDC_DISCOVERY_BASE_URL` | _(empty)_ | Base URL to fetch the OIDC discovery document and the JWKS when the backend cannot reach `OIDC_ISSUER` ([OIDC login](oidc.md)) |
 | `ALLOW_UNAUTHENTICATED_SSH_CA` | `false` | Allow the SSH CA operations with OIDC off. Local tests only |
+| `ALLOW_UNAUTHENTICATED_SPIFFE` | `false` | Allow changes of the [workload domains](../guides/workload-identity.md) with OIDC off. Only for an installation that no other person can reach |
 | `SSH_ECIES_ENABLED` | `false` | Serve the ECIES-encrypted per-host KRL to `krl-client` |
 | `SSH_HOST_KRL_SERVE` | `true` | `false` serves the per-CA KRL instead of the per-host KRL (rollback switch) |
 | `SSH_HOST_KRL_PUBLIC` | `false` | Serve the per-host KRL with no token at `/krl/hosts/<id>.bin\|.json` |

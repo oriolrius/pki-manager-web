@@ -13,6 +13,7 @@
  * | `KeyStoreConflictError`        | 409  | `KEY_STATE_CONFLICT`    |
  * | `KeyNotExportableError`        | 403  | `KEY_NOT_EXPORTABLE`    |
  * | `KeyExportDeniedError`         | 403  | `KEY_EXPORT_DENIED`     |
+ * | `CaPurposeError`               | 403  | `CA_RESERVED`           |
  *
  * The client message is fixed text. The reason (sealed, not initialized, token refused, down)
  * goes to the server log and to the admin diagnostics (`GET /api/v1/diagnostics/key-store`),
@@ -47,6 +48,15 @@ export class KeyNotExportableError extends Error {
   readonly code = 'KEY_NOT_EXPORTABLE';
   constructor() {
     super('The private key was created non-exportable in OpenBao and cannot be exported');
+  }
+}
+
+/** The CA belongs to a SPIFFE trust domain: only the domain operations can use it (decision-020). */
+export class CaPurposeError extends Error {
+  readonly code = 'CA_RESERVED';
+  constructor(message = 'This CA is reserved for a SPIFFE trust domain (or the operation needs one)') {
+    super(message);
+    this.name = 'CaPurposeError';
   }
 }
 
@@ -114,6 +124,7 @@ export function keyStoreErrorResponse(error: unknown): KeyStoreErrorResponse | n
     }
     if (current instanceof KeyStoreConflictError) return { status: 409, code: current.code, message: current.message };
     if (current instanceof KeyNotExportableError) return { status: 403, code: current.code, message: current.message };
+    if (current instanceof CaPurposeError) return { status: 403, code: current.code, message: current.message };
     if (current instanceof KeyExportDeniedError) return { status: 403, code: current.code, message: current.message };
     // An OpenBao error that no store method converted (for example a raw client call).
     if (current instanceof OpenBaoTransitError || current instanceof OpenBaoTransitConfigError) {
