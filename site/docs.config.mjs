@@ -19,8 +19,9 @@ export const PAGES = {
   'guides/mqtt': ['Client cert auth: Mosquitto', 2],
   'guides/kubernetes': ['Kubernetes with cert-manager', 3],
   'guides/automation': ['Automation, tokens and SCEP', 4],
-  'guides/private-root-ca': ['Trust your root CA on devices', 5],
-  'guides/k8s-csr-signing': ['Reference: how Kubernetes CSRs are signed', 6],
+  'guides/workload-identity': ['Workload identity with SPIRE', 5],
+  'guides/private-root-ca': ['Trust your root CA on devices', 6],
+  'guides/k8s-csr-signing': ['Reference: how Kubernetes CSRs are signed', 7],
 
   'ssh/concept': ['How it works', 1],
   'ssh/operator-quickstart': ['Operator quickstart', 2],

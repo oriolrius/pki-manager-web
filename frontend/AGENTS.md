@@ -41,6 +41,7 @@ Dots → `/` segments; `$id` = param; `routeTree.gen.ts` is **generated** (route
 | `index.tsx` / `callback.tsx` | `/` / `/callback` (OIDC) |
 | `cas.tsx` · `cas.new.tsx` · `cas.$id.tsx` | `/cas` · `/cas/new` · `/cas/$id` |
 | `certificates.tsx` · `.new` · `.bulk` · `.$id` | `/certificates[...]` |
+| `spiffe.tsx` · `spiffe.domains.new.tsx` · `spiffe.domain.tsx` | `/spiffe` · `/spiffe/domains/new` · `/spiffe/domain?domain=` |
 | `clusters.tsx` / `api-docs.tsx` | `/clusters` / `/api-docs` |
 
 `_authenticated.tsx` exists but its folder is **empty/unused** — auth is enforced globally.
@@ -72,6 +73,8 @@ Tailwind **4** via PostCSS (no `tailwind.config.js`; tokens are CSS-first in `sr
 
 ## Gotchas
 
+- The tRPC client puts all queries of a page in one path. The backend permits 5000 characters
+  (`maxParamLength` in `server.ts`); a longer path gives 414, and the browser shows it as a CORS error.
 - **Dev port `52080`, open it as `http://localhost:52080`.** `vite.config.ts` has no
   `allowedHosts`, so only localhost/IPs are accepted, and only localhost is a secure context.
 - `build:docker`/`tsconfig.build.json` **relax strictness** — run `pnpm typecheck` to catch real type errors.

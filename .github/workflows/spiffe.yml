@@ -1,0 +1,52 @@
+name: Workload identity
+
+# tests/spiffe/e2e.sh: a real SPIRE server below a root of PKI Manager and OpenBao.
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'backend/**'
+      - 'docker/nginx.conf'
+      - 'docker/Dockerfile'
+      - 'openbao/**'
+      - 'scripts/openbao-*.sh'
+      - 'tests/spiffe/**'
+      - 'pnpm-lock.yaml'
+      - '.nvmrc'
+      - '.github/workflows/spiffe.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: spiffe-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  spire:
+    name: SPIRE below a PKI Manager root
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run the end-to-end test
+        run: tests/spiffe/e2e.sh

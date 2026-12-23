@@ -316,11 +316,13 @@ With `OIDC_ISSUER` and `OIDC_AUDIENCE` both unset on the backend, and no `oidc` 
 configuration, there is no login: the management API and the web UI accept every call. Use this
 only to try PKI Manager on your own machine.
 
-Two things stay protected without OIDC:
+Three things stay protected without OIDC:
 
 - `/api/v1/external/*` always needs an integration token ([Integration API](../api/integrations.md)).
 - The SSH CA operations answer `403` unless the backend runs with `ALLOW_UNAUTHENTICATED_SSH_CA=true`
   (development only).
+- The changes of workload domains answer `403` unless the backend runs with
+  `ALLOW_UNAUTHENTICATED_SPIFFE=true` ([Workload identity](../guides/workload-identity.md)).
 
 ## Roles from UserInfo (groups)
 

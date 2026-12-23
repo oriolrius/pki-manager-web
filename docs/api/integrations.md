@@ -90,6 +90,19 @@ CA/certificate state conflicts. Key store (OpenBao) or CRL failures can return 5
 certificate-status lookup of a missing or differently owned serial returns
 `active: false`, rather than revealing another integration's certificate.
 
+## Routes of a SPIRE server
+
+A token of kind `spire` works only on these two routes, and no other token works there. They have the
+form of the OpenBao and Vault API, because the `vault` plugin of SPIRE calls them. PKI Manager makes
+the token with a [workload domain](../guides/workload-identity.md); `integration.register` refuses this kind.
+
+| Method | Path relative to `/api/v1/external/spire` | Behavior |
+| --- | --- | --- |
+| GET | `/v1/auth/token/lookup-self` | Tells the plugin that the token is valid and has no renewal |
+| PUT | `/v1/td/{domain}/root/sign-intermediate` | Signs the intermediate CA of the domain. Only the public key comes from the CSR. The CSR must ask for the one name `spiffe://{domain}` |
+
+The token travels in `X-Vault-Token`. Errors have the form `{"errors":["text"]}`, and SPIRE writes the text in its log.
+
 ## Backend issuance policy and failure auditing
 
 The external issuer accepts only SAN, keyUsage, extendedKeyUsage and

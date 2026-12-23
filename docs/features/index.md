@@ -1,6 +1,6 @@
 ---
 title: What PKI Manager does
-summary: Eight capabilities. Each page says what you can do, how it works, and what it does not do.
+summary: Nine capabilities. Each page says what you can do, how it works, and what it does not do.
 groups:
   - id: x509
     title: Certificates for servers, services and people

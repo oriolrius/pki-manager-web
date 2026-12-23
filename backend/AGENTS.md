@@ -56,6 +56,16 @@ throw typed errors (`CANotFoundError`, …); the edge maps them to tRPC/HTTP cod
   Both keep non-exportable keys. RA decryption uses the fork's
   `session-key/pkcs1v15` endpoint with the expected CMS key size.
 
+## Workload domains (SPIFFE, decision-020)
+
+- `services/spiffe.service.ts` has the logic, `services/spiffe-kit.ts` makes the files of the SPIRE
+  server (a pure function), `rest/routes/spire.routes.ts` has the two Vault-shaped routes.
+- `certificate_authorities.purpose` is `general`, `spiffe_root` or `spiffe_node`. The **key store**
+  refuses other work for a reserved CA (`CaPurposeError`), so a new route cannot forget the check.
+  Filter `purpose === 'general'` in each place where a person selects a CA.
+- Integration kind `spire` works only below `/api/v1/external/spire`.
+- Test with real software: `tests/spiffe/e2e.sh` at the repository root.
+
 ## Data model — `src/db/schema.ts`
 
 SQLite (Drizzle; WAL + `foreign_keys=ON`; path `DATABASE_PATH`, default `./data/pki.db`).

@@ -176,6 +176,7 @@ services:
 
       # SSH CA switches (see docs/ssh/api-contract.md). The defaults are the backend defaults.
       - ALLOW_UNAUTHENTICATED_SSH_CA=${ALLOW_UNAUTHENTICATED_SSH_CA:-false}
+      - ALLOW_UNAUTHENTICATED_SPIFFE=${ALLOW_UNAUTHENTICATED_SPIFFE:-false}
       - SSH_ECIES_ENABLED=${SSH_ECIES_ENABLED:-false}
       - SSH_HOST_KRL_SERVE=${SSH_HOST_KRL_SERVE:-true}
       - SSH_HOST_KRL_PUBLIC=${SSH_HOST_KRL_PUBLIC:-false}

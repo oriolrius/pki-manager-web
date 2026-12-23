@@ -137,7 +137,7 @@ This endpoint returns only the public certificate and is safe to expose. After o
 
 ## 2.3 Root CA versus intermediate CA
 
-> **PKI Manager today:** it creates **root CAs only** and issues certificates directly from them. It does not create intermediate (subordinate) CAs. With PKI Manager the chain is `server certificate → root CA`, and the server sends only its own certificate. The rest of this section is the general model.
+> **PKI Manager today:** it creates **root CAs only** and issues certificates directly from them. It does not create intermediate (subordinate) CAs, except for a SPIRE server ([workload identity](workload-identity.md)). With PKI Manager the chain is `server certificate → root CA`, and the server sends only its own certificate. The rest of this section is the general model.
 
 A common private PKI has this hierarchy:
 

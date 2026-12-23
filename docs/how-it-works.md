@@ -15,9 +15,10 @@ summary: The parts of PKI Manager, where each private key lives, and what happen
 | Database | One SQLite file: CAs, certificates, the references of the keys in OpenBao, SSH data and the audit log. It has no private keys |
 | Identity provider | Optional. Logs people in through OIDC, for example Keycloak |
 
-Three optional parts run outside this core. The [SCEP gateway](features/device-enrollment.md) is one
+Four optional parts run outside this core. The [SCEP gateway](features/device-enrollment.md) is one
 more container. The [Kubernetes issuer](features/kubernetes.md) runs in your cluster. `krl-client`
-runs on SSH servers and fetches their revocation list.
+runs on SSH servers and fetches their revocation list. A [SPIRE server](features/workload-identity.md)
+gives identities to programs, below a root of PKI Manager.
 
 ## Where each private key lives
 
@@ -28,6 +29,8 @@ runs on SSH servers and fetches their revocation list.
 | Key of a certificate that is requested with a CSR (Kubernetes, SCEP, your scripts) | By the requester | It is never in PKI Manager. PKI Manager sees only the CSR |
 | Key of an SSH CA | In OpenBao Transit, and it cannot be exported | Never. OpenBao signs each SSH certificate and each KRL |
 | Key of the SCEP registration authority | In OpenBao Transit, and it cannot be exported | Never. OpenBao signs, and unwraps the session key of each SCEP request |
+| Root key of a workload domain | In OpenBao Transit, and it cannot be exported | Never. OpenBao signs the intermediate CA of the SPIRE server |
+| Key of the intermediate CA of a SPIRE server | On the SPIRE server | It is never in PKI Manager. PKI Manager sees only the CSR |
 | Keys of SSH servers and of people | On the server, or on the machine of the person | PKI Manager gets the public key only |
 
 ## When you issue a certificate
@@ -77,7 +80,7 @@ See [Install PKI Manager and log in](get-started/install.md).
 ## What it does not have
 
 - **More than one node.** It is one backend with one SQLite database and one OpenBao. There is no cluster mode.
-- **Intermediate CAs.** Each CA is a self-signed root.
+- **Intermediate CAs for general use.** Each CA is a self-signed root. The one exception is the intermediate of a SPIRE server ([workload identity](features/workload-identity.md)).
 - **OCSP.** Revocation is by CRL for X.509 and by KRL for SSH.
 - **ACME, EST or CMP.** Machines get certificates through the REST API, the cert-manager issuer or SCEP.
 - **A hardware security module.** Transit keys are software keys in the storage of OpenBao, encrypted by the OpenBao seal.

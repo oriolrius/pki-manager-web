@@ -66,7 +66,7 @@ export async function spireRoutes(fastify: FastifyInstance) {
 
   fastify.get('/v1/auth/token/lookup-self', {
     schema: {
-      tags, security, summary: 'Token check of the SPIRE vault plugin', description: 'Vault-compatible. SPIRE calls it at start. The token does not expire and is not renewable.',
+      tags, security, summary: 'Token check of the SPIRE vault plugin', description: 'Vault-compatible. SPIRE calls it before it asks for an intermediate. The token does not expire and is not renewable.',
       response: { 200: { type: 'object', properties: { data: { type: 'object', properties: { id: { type: 'string' }, renewable: { type: 'boolean' }, ttl: { type: 'integer' } } } } }, ...failures },
     },
   }, async (req) => ({ data: { id: String(req.headers['x-vault-token']), renewable: false, ttl: 0 } }));
