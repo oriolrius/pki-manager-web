@@ -12,22 +12,24 @@ const item = (over: object) => ({ id: String(Math.random()), at: '2026-12-23T18:
 beforeEach(() => {
   h.activity.mockReturnValue({ isError: false, data: { hasMore: true, items: [
     item({ renewal: true }),
-    item({ operation: 'external.reject', status: 'failure', error: 'the token is revoked or not for a SPIRE server' }),
+    item({ operation: 'external.reject', status: 'failure', error: 'The token is revoked or not for a SPIRE server' }),
     item({ operation: 'spiffe.domain.stop', actorType: 'user', actorName: 'alex' }),
     item({ operation: 'spiffe.code.use', actorType: null, actorName: null }),
     item({}),
+    item({ renewal: null, actorType: 'anonymous', actorName: 'anonymous' }),
   ] } });
 });
 
 it('says who did what, and separates the first signature from the renewals', () => {
   render(<DomainActivity domain="corp.example" domainId="d1" />);
   const rows = screen.getAllByRole('row').slice(1).map((r) => r.textContent);
-  expect(rows[0]).toContain('Intermediate renewedSPIRE server of corp.example10.2.0.60OK');
-  expect(rows[1]).toContain('Failed. the token is revoked');
-  expect(rows[2]).toContain('Signing stoppedalex');
+  expect(rows[0]).toContain('Renew the intermediateSPIRE server of corp.example10.2.0.60OK');
+  expect(rows[1]).toContain('Failed. The token is revoked');
+  expect(rows[2]).toContain('Stop signingalex');
   expect(rows[3]).toContain('The install command');
-  expect(rows[4]).toContain('First intermediate signed');
-  expect(screen.getByRole('link', { name: 'See it in the audit log' })).toHaveAttribute('href', '/audit?object=d1');
+  expect(rows[4]).toContain('Sign the first intermediate');
+  expect(rows[5]).toContain('Sign the intermediateNo login');
+  expect(screen.getByRole('link', { name: 'See the changes and signatures in the audit log' })).toHaveAttribute('href', '/audit?object=d1');
 });
 
 it('filters and shows more', () => {

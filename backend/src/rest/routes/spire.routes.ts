@@ -22,11 +22,14 @@ const vaultErrors = { type: 'object', properties: { errors: { type: 'array', ite
 const failures = { 400: vaultErrors, 403: vaultErrors, 404: vaultErrors, 429: vaultErrors, 500: vaultErrors, 503: vaultErrors };
 const security = [{ spireToken: [] }];
 
+/** An error before the service. Only a SpiffeError has an audit row of the service. */
+const badRequest = (text: string) => Object.assign(new Error(text), { statusCode: 400 });
+
 /** Seconds of a Vault TTL: `604800`, `"604800"`, `"604800s"` or `"168h"`. */
 export function ttlSeconds(value: unknown): number | undefined {
   if (value === undefined || value === null || value === '') return undefined;
   const m = /^(\d{1,9})([smh]?)$/.exec(String(value));
-  if (!m) throw new SpiffeError('INVALID', 'The ttl is not valid');
+  if (!m) throw badRequest('The ttl is not valid');
   return Number(m[1]) * ({ '': 1, s: 1, m: 60, h: 3600 }[m[2]] ?? 1);
 }
 
@@ -43,7 +46,7 @@ export async function spireRoutes(fastify: FastifyInstance) {
   // The plugin sends JSON with no Content-Type. Nothing else than JSON is read here.
   fastify.removeAllContentTypeParsers();
   fastify.addContentTypeParser('*', { parseAs: 'string', bodyLimit: 16_384 }, (_req, body, done) => {
-    try { done(null, body ? JSON.parse(body as string) : {}); } catch { done(new SpiffeError('INVALID', 'The body is not JSON'), undefined); }
+    try { done(null, body ? JSON.parse(body as string) : {}); } catch { done(badRequest('The body is not JSON'), undefined); }
   });
   fastify.setErrorHandler((error: Error & { statusCode?: number }, req, reply) => {
     const keyStore = keyStoreErrorResponse(error);
@@ -61,7 +64,7 @@ export async function spireRoutes(fastify: FastifyInstance) {
       if (budget.allow(req.ip)) {
         const known = await getIntegrationService().identifyToken({ db, ipAddress: req.ip }, typeof header === 'string' ? header : '');
         if (known) setAuditActor(integrationActor(known));
-        await auditReject(req, 403, known ? 'the token is revoked or not for a SPIRE server' : 'the token is unknown', known?.id);
+        await auditReject(req, 403, known ? 'The token is revoked or not for a SPIRE server' : 'The token is unknown', known?.id);
       }
       return reply.code(403).send({ errors: ['PKI Manager: the token is unknown, revoked, or not for a SPIRE server'] });
     }

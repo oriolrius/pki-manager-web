@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
-import { actorKind, operationName } from '@/lib/audit';
+import { actorLabel, operationName } from '@/lib/audit';
 import { dateTime } from '@/lib/spiffe';
 import { trpc } from '@/lib/trpc';
 import { Card, Table } from './Card';
@@ -10,11 +10,12 @@ const KINDS: { value: Kind; label: string }[] = [{ value: undefined, label: 'All
 const STEP = 20;
 const MAX = 200;
 
-const what = (a: { operation: string; renewal: boolean; status: string }): string => {
-  if (a.operation === 'external.reject') return 'Request refused: token or format';
+const what = (a: { operation: string; renewal: boolean | null; status: string }): string => {
+  if (a.operation === 'external.reject') return 'Use the token';
   if (a.operation !== 'spiffe.intermediate.sign') return operationName(a.operation);
-  if (a.status !== 'success') return a.renewal ? 'Renewal refused' : 'First signature refused';
-  return a.renewal ? 'Intermediate renewed' : 'First intermediate signed';
+  // A row of an earlier version does not say which one it is.
+  if (a.renewal === null) return 'Sign the intermediate';
+  return a.renewal ? 'Renew the intermediate' : 'Sign the first intermediate';
 };
 
 /** The audit rows of one domain: what people changed, and what the identity server asked for. */
@@ -40,13 +41,14 @@ export function DomainActivity({ domain, domainId }: { domain: string; domainId:
               rows={query.data.items.map((a) => ({ key: a.id, cells: [
                 <span className="whitespace-nowrap">{dateTime(a.at)}</span>,
                 what(a),
-                a.operation === 'spiffe.code.use' && !a.actorName ? 'The install command' : a.actorName ?? actorKind(a.actorType),
+                a.operation === 'spiffe.code.use' && !a.actorName ? 'The install command' : actorLabel(a),
                 <span className="font-mono text-xs">{a.ipAddress ?? '—'}</span>,
                 a.status === 'success' ? 'OK' : <span className="break-words text-destructive">Failed. {a.error}</span>,
               ] }))} />
             <div className="mt-3 flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
               {query.data.hasMore && limit < MAX && <button type="button" className="rounded-md border px-3 py-1.5 font-medium text-foreground hover:bg-muted" onClick={() => setLimit(Math.min(limit * 2, MAX))}>Show more</button>}
-              <Link to="/audit" search={{ object: domainId }} className="text-primary underline">See it in the audit log</Link>
+              <Link to="/audit" search={{ object: domainId }} className="text-primary underline">See the changes and signatures in the audit log</Link>
+              <span>Refused tokens are there in the area Integrations.</span>
               <span>The identities that SPIRE gives to your programs are in the log of the SPIRE server, not here.</span>
             </div>
           </>

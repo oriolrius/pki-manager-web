@@ -15,7 +15,8 @@ export interface AuditSearch {
 }
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
-const day = (value: unknown): string | undefined => (typeof value === 'string' && DAY.test(value) && !Number.isNaN(Date.parse(value)) ? value : undefined);
+export const FIRST_DAY = '2000-01-01';
+const day = (value: unknown): string | undefined => (typeof value === 'string' && DAY.test(value) && value >= FIRST_DAY && !Number.isNaN(Date.parse(value)) ? value : undefined);
 const text = (value: unknown): string | undefined => (typeof value === 'string' || typeof value === 'number') && String(value).trim() ? String(value).slice(0, 200) : undefined;
 
 /** TanStack Router `validateSearch`: a value that is not valid is dropped. */
@@ -43,30 +44,34 @@ export function auditListInput(s: AuditSearch) {
 }
 
 const OPERATIONS: Record<string, string> = {
-  'ca.create': 'CA created', 'ca.revoke': 'CA revoked', 'ca.delete': 'CA deleted', 'ca.export_private_key': 'CA private key exported',
-  'certificate.issue': 'Certificate issued', 'certificate.renew': 'Certificate renewed', 'certificate.revoke': 'Certificate revoked', 'certificate.delete': 'Certificate deleted', 'certificate.download': 'Certificate downloaded',
-  'certificate.bulkIssue': 'Certificates issued (bulk)', 'certificate.bulkRenew': 'Certificates renewed (bulk)', 'certificate.bulkRevoke': 'Certificates revoked (bulk)', 'certificate.bulkDelete': 'Certificates deleted (bulk)', 'certificate.bulkDownload': 'Certificates downloaded (bulk)',
-  'crl.generate': 'CRL made', 'crl.publish': 'CRL published',
-  'external.sign': 'Certificate signed for an integration', 'external.revoke': 'Certificate revoked by an integration', 'external.reject': 'Request of an integration refused',
-  'integration.register': 'Integration token created', 'integration.revoke': 'Integration token revoked',
-  'ssh.ca.create': 'SSH CA created', 'ssh.ca.import': 'SSH CA imported', 'ssh.ca.rotate': 'SSH CA rotated', 'ssh.ca.revoke': 'SSH CA revoked', 'ssh.ca.sign': 'SSH CA signed',
-  'ssh.host.register': 'SSH host added', 'ssh.host.issue': 'SSH host certificate issued', 'ssh.host.renew': 'SSH host certificate renewed', 'ssh.host.revoke': 'SSH host revoked', 'ssh.host.offboard': 'SSH host removed', 'ssh.host.register_pubkey': 'SSH host key registered', 'ssh.host.block': 'SSH host blocked', 'ssh.host.unblock': 'SSH host unblocked',
-  'ssh.identity.create': 'SSH user added', 'ssh.identity.disable': 'SSH user disabled',
-  'ssh.cert.issue': 'SSH certificate issued', 'ssh.cert.renew': 'SSH certificate renewed', 'ssh.cert.revoke': 'SSH certificate revoked', 'ssh.cert.purge': 'SSH certificates removed',
-  'ssh.principal.create': 'SSH principal created', 'ssh.principal.update': 'SSH principal changed', 'ssh.principal.delete': 'SSH principal deleted', 'ssh.principal.map': 'SSH principal added to a host', 'ssh.principal.unmap': 'SSH principal removed from a host', 'ssh.principal.revoke_grant': 'SSH principal taken from a user', 'ssh.principal.mark_pushed': 'SSH principals sent to a host',
-  'ssh.krl.generate': 'KRL made', 'ssh.krl.publish': 'KRL published', 'ssh.krl.distribute': 'KRL fetched', 'ssh.host_krl.generate': 'Host KRL made',
-  'ssh.token.mint': 'SSH fleet token created', 'ssh.token.revoke': 'SSH fleet token revoked', 'ssh.external.sign': 'SSH certificate signed for a token', 'ssh.external.principals.fetch': 'SSH principals fetched',
-  'ssh.zone.create': 'SSH zone created', 'ssh.zone.update': 'SSH zone changed', 'ssh.zone.archive': 'SSH zone archived',
-  'spiffe.domain.create': 'Domain created', 'spiffe.domain.stop': 'Signing stopped', 'spiffe.domain.resume': 'Signing started again', 'spiffe.domain.archive': 'Domain archived',
-  'spiffe.token.create': 'Files downloaded, with a new token', 'spiffe.token.revoke': 'Token of the identity server revoked', 'spiffe.code.create': 'New install command', 'spiffe.code.use': 'Install command used',
-  'spiffe.demo.remove': 'Demo removed', 'spiffe.intermediate.sign': 'Intermediate of the identity server signed',
-  'audit.list': 'Audit log read', 'audit.generateReport': 'Report made',
+  'ca.create': 'Create a CA', 'ca.revoke': 'Revoke a CA', 'ca.delete': 'Delete a CA', 'ca.export_private_key': 'Export a CA private key',
+  'certificate.issue': 'Issue a certificate', 'certificate.renew': 'Renew a certificate', 'certificate.revoke': 'Revoke a certificate', 'certificate.delete': 'Delete a certificate', 'certificate.download': 'Download a certificate',
+  'certificate.bulkIssue': 'Issue certificates (bulk)', 'certificate.bulkRenew': 'Renew certificates (bulk)', 'certificate.bulkRevoke': 'Revoke certificates (bulk)', 'certificate.bulkDelete': 'Delete certificates (bulk)', 'certificate.bulkDownload': 'Download certificates (bulk)',
+  'crl.generate': 'Make a CRL', 'crl.publish': 'Publish a CRL',
+  'external.sign': 'Sign a certificate for an integration', 'external.revoke': 'Revoke a certificate for an integration', 'external.reject': 'Request of an integration',
+  'integration.register': 'Create an integration token', 'integration.revoke': 'Revoke an integration token',
+  'ssh.ca.create': 'Create an SSH CA', 'ssh.ca.import': 'Import an SSH CA', 'ssh.ca.rotate': 'Rotate an SSH CA', 'ssh.ca.revoke': 'Revoke an SSH CA', 'ssh.ca.sign': 'Sign with an SSH CA',
+  'ssh.host.register': 'Add an SSH host', 'ssh.host.issue': 'Issue an SSH host certificate', 'ssh.host.renew': 'Renew an SSH host certificate', 'ssh.host.revoke': 'Revoke an SSH host', 'ssh.host.offboard': 'Remove an SSH host', 'ssh.host.register_pubkey': 'Register an SSH host key', 'ssh.host.block': 'Block an SSH host', 'ssh.host.unblock': 'Unblock an SSH host',
+  'ssh.identity.create': 'Add an SSH user', 'ssh.identity.disable': 'Disable an SSH user',
+  'ssh.cert.issue': 'Issue an SSH certificate', 'ssh.cert.renew': 'Renew an SSH certificate', 'ssh.cert.revoke': 'Revoke an SSH certificate', 'ssh.cert.purge': 'Remove SSH certificates',
+  'ssh.principal.create': 'Create an SSH principal', 'ssh.principal.update': 'Change an SSH principal', 'ssh.principal.delete': 'Delete an SSH principal', 'ssh.principal.map': 'Add an SSH principal to a host', 'ssh.principal.unmap': 'Remove an SSH principal from a host', 'ssh.principal.revoke_grant': 'Take an SSH principal from a user', 'ssh.principal.mark_pushed': 'Send SSH principals to a host',
+  'ssh.krl.generate': 'Make a KRL', 'ssh.krl.publish': 'Publish a KRL', 'ssh.krl.distribute': 'Fetch a KRL', 'ssh.host_krl.generate': 'Make a host KRL',
+  'ssh.token.mint': 'Create an SSH fleet token', 'ssh.token.revoke': 'Revoke an SSH fleet token', 'ssh.external.sign': 'Sign an SSH certificate for a token', 'ssh.external.principals.fetch': 'Fetch SSH principals',
+  'ssh.zone.create': 'Create an SSH zone', 'ssh.zone.update': 'Change an SSH zone', 'ssh.zone.archive': 'Archive an SSH zone',
+  'spiffe.domain.create': 'Create a domain', 'spiffe.domain.stop': 'Stop signing', 'spiffe.domain.resume': 'Start signing again', 'spiffe.domain.archive': 'Archive a domain',
+  'spiffe.token.create': 'Download the files, with a new token', 'spiffe.token.revoke': 'Revoke a token of the identity server', 'spiffe.code.create': 'Make an install command', 'spiffe.code.use': 'Use an install command',
+  'spiffe.demo.remove': 'Remove the demo', 'spiffe.intermediate.sign': 'Sign the intermediate of an identity server',
+  'audit.list': 'Read the audit log', 'audit.generateReport': 'Make a report',
 };
 /** The readable name of an operation, or its code when it has none. */
 export const operationName = (operation: string): string => OPERATIONS[operation] ?? operation;
 
 const ACTORS: Record<string, string> = { user: 'User', integration: 'Integration', ssh_token: 'SSH token', anonymous: 'No login' };
 export const actorKind = (type: string | null): string => (type ? ACTORS[type] ?? type : 'Not recorded');
+
+/** Who did it, for a table cell. */
+export const actorLabel = (a: { actorType: string | null; actorName: string | null }): string =>
+  a.actorType === 'anonymous' ? actorKind(a.actorType) : a.actorName ?? actorKind(a.actorType);
 
 /** The reason of a failure, from the details of the row. */
 export function reasonOf(details: Record<string, unknown> | null): string | undefined {

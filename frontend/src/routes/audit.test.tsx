@@ -7,7 +7,7 @@ const h = vi.hoisted(() => ({ navigate: vi.fn(), list: vi.fn(), refetch: vi.fn()
 
 vi.mock('@tanstack/react-router', () => ({
   createFileRoute: () => (options: Record<string, unknown>) => ({ options, useSearch: () => h.search, useNavigate: () => h.navigate }),
-  Link: ({ to, params, children }: { to: string; params?: { id: string }; children: ReactNode }) => <a href={params ? to.replace('$id', params.id) : to}>{children}</a>,
+  Link: ({ to, params, children, onClick }: { to: string; params?: { id: string }; children: ReactNode; onClick?: () => void }) => <a onClick={(e) => { e.preventDefault(); onClick?.(); }} href={params ? to.replace('$id', params.id) : to}>{children}</a>,
 }));
 vi.mock('@/lib/trpc', () => ({ trpc: { audit: { list: { useQuery: h.list } } } }));
 
@@ -31,7 +31,7 @@ describe('Audit log page', () => {
   it('shows who did what, from where, and the reason of a failure', () => {
     show([row(), row({ id: 'r2', operation: 'new.thing', status: 'failure', details: { error: 'The key store is sealed' }, actorType: null, actorId: null, actorName: null })]);
     const [, first, second] = screen.getAllByRole('row');
-    expect(first).toHaveTextContent('CA created');
+    expect(first).toHaveTextContent('Create a CA');
     expect(first).toHaveTextContent('alexUser');
     expect(first).toHaveTextContent('10.0.0.7');
     expect(second).toHaveTextContent('new.thing');
@@ -69,6 +69,53 @@ describe('Audit log page', () => {
     } finally { vi.useRealTimers(); }
   });
 
+  it('keeps the typed text correct when the URL changes', () => {
+    vi.useFakeTimers();
+    try {
+      h.search = { result: 'failure' };
+      h.list.mockReturnValue({ data: { items: [], totalCount: 0 }, isLoading: false, isError: false });
+      const { rerender } = render(<Page />);
+      const who = () => screen.getByLabelText<HTMLInputElement>('Who');
+      fireEvent.change(who(), { target: { value: 'al' } });
+      act(() => { vi.advanceTimersByTime(300); });
+      fireEvent.change(who(), { target: { value: 'ale' } }); // before the router has 'al'
+      h.search = { result: 'failure', who: 'al' };
+      rerender(<Page />);
+      expect(who().value).toBe('ale');
+      act(() => { vi.advanceTimersByTime(300); });
+      expect(next()).toEqual({ result: 'failure', who: 'ale' });
+      h.search = { result: 'failure', who: 'ale' };
+      rerender(<Page />);
+
+      // A text that waits does not come back after "Remove the filters".
+      h.navigate.mockClear();
+      fireEvent.change(who(), { target: { value: 'alex' } });
+      fireEvent.click(screen.getByText('Remove the filters'));
+      h.search = {};
+      rerender(<Page />);
+      act(() => { vi.advanceTimersByTime(1000); });
+      expect(who().value).toBe('');
+      expect(h.navigate).not.toHaveBeenCalled();
+
+      // A year that is not complete is not sent, and stays in the field.
+      const from = screen.getByLabelText<HTMLInputElement>('From');
+      fireEvent.change(from, { target: { value: '0202-12-23' } });
+      act(() => { vi.advanceTimersByTime(1000); });
+      expect(h.navigate).not.toHaveBeenCalled();
+      expect(from.value).toBe('0202-12-23');
+      fireEvent.change(from, { target: { value: '2026-12-23' } });
+      act(() => { vi.advanceTimersByTime(300); });
+      expect(next()).toEqual({ from: '2026-12-23' });
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('has no link to an object from a key store row', () => {
+    show([row({ operation: 'kms.sign_certificate', entityType: 'certificate' })]);
+    fireEvent.click(screen.getByRole('button', { name: 'Details' }));
+    expect(screen.queryByRole('link', { name: 'Open' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Only this object' })).toBeInTheDocument();
+  });
+
   it('does not refresh by itself, because each read is a row too', () => {
     show([]);
     expect(h.list.mock.calls[0][1]).toMatchObject({ refetchOnWindowFocus: false });
@@ -81,7 +128,7 @@ describe('Audit log page', () => {
 
 describe('audit search', () => {
   it('drops values that are not valid', () => {
-    expect(validateAuditSearch({ area: 'toString', result: 'x', from: '2026-13-99', to: 'soon', page: '-1', who: ' ' })).toEqual({});
+    expect(validateAuditSearch({ area: 'toString', result: 'x', from: '0002-12-23', to: '2026-13-99', page: '-1', who: ' ' })).toEqual({});
   });
 
   it('includes the last day, and hides internal rows only when there is no area', () => {

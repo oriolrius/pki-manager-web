@@ -334,6 +334,14 @@ export const crlEntryRemovals = sqliteTable(
 );
 
 // Audit Log table
+/**
+ * Gives the actor of the current request to every insert in `audit_log`. lib/audit-actor.ts sets it.
+ * This file has no local import, because drizzle-kit cannot resolve one.
+ */
+export const auditActorSource: {
+  get: () => { type: 'user' | 'integration' | 'ssh_token' | 'anonymous'; id: string | null; name: string | null } | undefined;
+} = { get: () => undefined };
+
 export const auditLog = sqliteTable(
   'audit_log',
   {
@@ -351,9 +359,9 @@ export const auditLog = sqliteTable(
     details: text('details'), // JSON blob
     kmsOperationId: text('kms_operation_id'),
     // Who did it (issue #27). Nullable: rows written before this column exist have no actor.
-    actorType: text('actor_type', { enum: ['user', 'integration', 'ssh_token', 'anonymous'] }),
-    actorId: text('actor_id'),
-    actorName: text('actor_name'),
+    actorType: text('actor_type', { enum: ['user', 'integration', 'ssh_token', 'anonymous'] }).$defaultFn(() => auditActorSource.get()?.type ?? sql`null`),
+    actorId: text('actor_id').$defaultFn(() => auditActorSource.get()?.id ?? sql`null`),
+    actorName: text('actor_name').$defaultFn(() => auditActorSource.get()?.name ?? sql`null`),
   },
   (table) => ({
     timestampIdx: index('idx_audit_timestamp').on(table.timestamp),

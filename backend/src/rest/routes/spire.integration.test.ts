@@ -170,6 +170,10 @@ describe('SPIRE upstream routes', () => {
     }
     const [row] = await db.select().from(auditLog).where(and(eq(auditLog.operation, 'spiffe.intermediate.sign'), eq(auditLog.status, 'failure'))).orderBy(desc(auditLog.timestamp)).limit(1);
     expect(row.details).toContain(DOMAIN);
+    // These two stop before the service, and the operator must see them too.
+    expect((await sign(undefined, undefined, { ttl: '7d' })).status).toBe(400);
+    const errors = (await caller.spiffe.activity({ name: DOMAIN, limit: 200, failures: true })).items.map((a) => a.error);
+    expect(errors).toEqual(expect.arrayContaining(['The ttl is not valid', 'The body is not JSON']));
   });
   it2('show who did what: the first signature, a renewal, a change of a person and a refused token', async () => {
     const list = async (p: { kind?: 'server' | 'people'; failures?: boolean; limit?: number } = {}) => (await caller.spiffe.activity({ name: DOMAIN, limit: 200, ...p })).items;
@@ -187,7 +191,7 @@ describe('SPIRE upstream routes', () => {
     const [{ id }] = await db.select().from(integrations).where(eq(integrations.tokenPrefix, extra.token.slice(0, 12)));
     await caller.spiffe.revokeToken({ name: DOMAIN, tokenId: id });
     expect((await sign(undefined, undefined, {}, extra.token)).status).toBe(403);
-    expect((await list({ failures: true }))[0]).toMatchObject({ operation: 'external.reject', actorName: `SPIRE server of ${DOMAIN}`, error: 'the token is revoked or not for a SPIRE server' });
+    expect((await list({ failures: true }))[0]).toMatchObject({ operation: 'external.reject', actorName: `SPIRE server of ${DOMAIN}`, error: 'The token is revoked or not for a SPIRE server' });
     expect(JSON.stringify(await list())).not.toContain(extra.token);
   });
   it2('refuse an unknown token and a token of another kind', async () => {

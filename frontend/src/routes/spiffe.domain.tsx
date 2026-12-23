@@ -31,7 +31,7 @@ function DomainPage() {
   const [install, setInstall] = useState<{ code: InstallCode; running: boolean } | null>(null);
   const policy = trpc.spiffe.policy.useQuery();
   const query = trpc.spiffe.get.useQuery({ name }, { enabled: name !== '', refetchInterval: 15_000 });
-  const refresh = () => { void utils.spiffe.get.invalidate({ name }); void utils.spiffe.list.invalidate(); };
+  const refresh = () => { void utils.spiffe.get.invalidate({ name }); void utils.spiffe.activity.invalidate({ name }); void utils.spiffe.list.invalidate(); };
   const onError = (e: { message: string }) => toast.error(e.message);
   const createCode = trpc.spiffe.createCode.useMutation({ onSuccess: (code) => { setInstall({ code, running: (query.data?.intermediates.length ?? 0) > 0 }); refresh(); }, onError });
   const revokeToken = trpc.spiffe.revokeToken.useMutation({ onSuccess: () => { toast.success('Token revoked'); refresh(); }, onError });

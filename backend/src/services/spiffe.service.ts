@@ -226,7 +226,7 @@ export class SpiffeService {
       items: rows.slice(0, p.limit).map((a) => {
         const details = JSON.parse(a.details ?? '{}') as { error?: string; renewal?: boolean; statusCode?: number };
         return {
-          id: a.id, at: a.timestamp.toISOString(), operation: a.operation, status: a.status, renewal: details.renewal ?? false,
+          id: a.id, at: a.timestamp.toISOString(), operation: a.operation, status: a.status, renewal: details.renewal ?? null,
           error: details.error ?? (details.statusCode ? `HTTP ${details.statusCode}` : null),
           actorType: a.actorType, actorName: a.actorName, ipAddress: a.ipAddress,
         };

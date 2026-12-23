@@ -18,7 +18,7 @@ vi.mock('@/components/ui', () => ({ useConfirm: () => h.confirm, useToast: () =>
 vi.mock('@/lib/trpc', () => {
   const invalidate = vi.fn();
   return { trpc: {
-    useUtils: () => ({ spiffe: { list: { invalidate }, get: { invalidate } }, ca: { list: { invalidate } } }),
+    useUtils: () => ({ spiffe: { list: { invalidate }, get: { invalidate }, activity: { invalidate } }, ca: { list: { invalidate } } }),
     spiffe: {
       policy: { useQuery: () => ({ data: { changesAllowed: h.changesAllowed } }) },
       list: { useQuery: () => ({ data: h.list }) },

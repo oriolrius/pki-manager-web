@@ -42,7 +42,8 @@ browser history or in server logs.
 
 The audit log is a table in the database of PKI Manager. Each read of the log adds a row too, so the
 page does not refresh by itself. The page hides these rows and the internal steps of the key store,
-until you select their area.
+until you select their area. Rows that version 4.1.0 or an earlier version wrote can have no name: the
+page shows "Not recorded".
 
 ## What it does not do
 

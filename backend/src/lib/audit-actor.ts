@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { FastifyInstance } from 'fastify';
+import { auditActorSource } from '../db/schema.js';
 
 /**
  * Who performed an audited action (issue #27).
@@ -39,6 +40,9 @@ export function setAuditActor(actor: AuditActor): void {
 export function getAuditActor(): AuditActor | undefined {
   return storage.getStore()?.actor;
 }
+
+// Every insert in audit_log takes the actor from here, also the inserts that do not use createAuditLog.
+auditActorSource.get = getAuditActor;
 
 /** Run `fn` with a fixed actor (tests, background jobs). */
 export function runWithAuditActor<T>(actor: AuditActor | undefined, fn: () => T): T {
