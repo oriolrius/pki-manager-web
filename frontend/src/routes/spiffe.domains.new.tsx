@@ -45,7 +45,10 @@ function NewDomain() {
 
   return (
     <form onSubmit={submit} className="max-w-2xl space-y-5 rounded-lg border bg-card p-6">
-      <h2 className="text-lg font-semibold">New domain</h2>
+      <div>
+        <h2 className="text-lg font-semibold">New domain</h2>
+        <p className="mt-1 text-sm text-muted-foreground">A domain is a group of programs that trust the same root certificate. PKI Manager makes the root, and one command starts the SPIRE server. Then you install an agent on each host and register each program with the commands of SPIRE.</p>
+      </div>
       {policy.data?.changesAllowed === false && <SpiffeLocked />}
       <Field id="domain-name" label="Domain name" problem={nameProblem} help="You cannot change it later. It does not need DNS. SPIRE calls it the trust domain.">
         <input id="domain-name" aria-describedby="domain-name-help" autoComplete="off" placeholder="corp.example" className={INPUT} value={name} onChange={(e) => setName(e.target.value.trim().toLowerCase())} />

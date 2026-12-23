@@ -73,12 +73,17 @@ describe('Workload Identity overview', () => {
     expect(screen.getByRole('link', { name: 'Try the demo' })).toHaveAttribute('href', '/spiffe/demo');
     expect(screen.getByRole('link', { name: 'Create a domain' })).toHaveAttribute('href', '/spiffe/domains/new');
     expect(screen.queryByText('demo-1.test')).not.toBeInTheDocument();
+    // The explanation is open before the first domain.
+    for (const name of ['SPIFFE', 'SPIRE', 'PKI Manager']) expect(screen.getByText(name, { selector: 'dt' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'What changes for you' })).toBeVisible();
   });
 
   it('shows the stop date of each domain and warns about the late and the expired ones', () => {
     h.list = [domain(), domain({ id: 'd2', name: 'late.example', health: 'renewal_late' }), domain({ id: 'd3', name: 'old.example', health: 'expired', identitiesStopAt: inDays(-3) })];
     render(<SpiffeOverview />);
     expect(screen.getByText('late.example: the renewal is late')).toBeInTheDocument();
+    // Then it is one closed line.
+    expect(screen.getByText('What are SPIFFE and SPIRE?').closest('details')).not.toHaveAttribute('open');
     expect(screen.getByText('The identities of old.example stopped')).toBeInTheDocument();
     expect(screen.getAllByText('in 6 days')).toHaveLength(2);
     expect(screen.getByRole('link', { name: 'corp.example' })).toHaveAttribute('href', '/spiffe/domain?domain=corp.example');

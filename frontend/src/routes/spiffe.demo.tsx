@@ -60,7 +60,7 @@ function DemoPage() {
     <div className="space-y-4">
       <div>
         <h2 className="text-xl font-semibold">Demo: an app and a database with no password</h2>
-        <p className="text-sm text-muted-foreground">One command starts all of it on one machine with Docker. It uses its own test domain.</p>
+        <p className="text-sm text-muted-foreground">A tunnel beside the app and a tunnel beside the database check the identity of each other, with SPIFFE certificates from SPIRE. So the app needs no password, and a different program is refused, also when it has a valid identity. One command starts all of it on one machine with Docker, in its own test domain.</p>
       </div>
       <ol aria-label="Parts of the demo" className="flex flex-col gap-2 rounded-lg border bg-card p-4 md:flex-row md:items-center">
         {PARTS.map((part, i) => (
