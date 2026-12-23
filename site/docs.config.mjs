@@ -124,6 +124,7 @@ export const REPO_ONLY = {
   'k8s/issuer/AGENTS.md': 'instructions for coding agents',
   '.claude/': 'skills and agents for Claude Code',
   'backlog/tasks/': 'work items',
+  'backlog/drafts/': 'work items that are not planned yet',
   'backlog/archive/': 'work items',
   'backlog/milestones/': 'work items',
   'kms/README.md': 'notes for the dev KMS container, next to its compose file',
