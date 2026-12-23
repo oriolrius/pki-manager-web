@@ -23,8 +23,9 @@ links:
 - Reserve the sensitive actions of the web UI for the `admin` role: create, revoke and delete a
   CA, revoke and delete a certificate, manage integrations, and manage the SSH CAs, zones and
   fleet tokens.
-- Read the audit log through the API. Each row has the time, the operation, the object, the result,
-  the IP address and who did it: a person, an integration or an SSH token.
+- Read the audit log in the web UI (**Operations**, **Audit log**) or through the API. Each row has
+  the time, the operation, the object, the result, the IP address and who did it: a person, an
+  integration or an SSH token. You can filter by area, result, name, object and date. Only the `admin` role can read it.
 
 ## How it works
 
@@ -39,12 +40,18 @@ full table.
 A password for an exported file is never part of the address (URL), so it does not stay in
 browser history or in server logs.
 
+The audit log is a table in the database of PKI Manager. Each read of the log adds a row too, so the
+page does not refresh by itself. The page hides these rows and the internal steps of the key store,
+until you select their area. Rows that version 4.1.0 or an earlier version wrote can have no name: the
+page shows "Not recorded".
+
 ## What it does not do
 
 - It has no users and passwords of its own. Without an OIDC provider there is no login at all,
   which is for a test on your own machine only.
 - It does not use a hardware security module (HSM) for its keys. Transit keys are software keys
   in the storage of OpenBao, encrypted by the OpenBao seal.
-- The web UI has no page for the audit log. Read it through the API.
+- It does not remove old rows of the audit log, and it does not protect the rows against a person who
+  can write to the database file.
 - It runs as one instance with one SQLite database. There is no cluster mode.
 - It has no telemetry and no analytics.

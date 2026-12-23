@@ -4,6 +4,7 @@ import { db } from '../../db/client.js';
 import { certificateAuthorities, certificates, auditLog } from '../../db/schema.js';
 import { eq, and, gte, lte, like, or, sql, desc, asc } from 'drizzle-orm';
 import { createAuditLog } from '../../lib/audit.js';
+import { AUDIT_AREA_NAMES, AUDIT_STATUSES, canReadAudit, listAuditLog, type AuditQuery } from '../../services/audit.service.js';
 import { createHash } from 'crypto';
 import { logger } from '../../lib/logger.js';
 
@@ -22,17 +23,6 @@ interface DomainsQuery {
 
 interface ExpiringQuery {
   limit?: number;
-}
-
-interface AuditQuery {
-  operation?: string;
-  entityType?: string;
-  entityId?: string;
-  status?: 'success' | 'failure';
-  startDate?: number;
-  endDate?: number;
-  limit?: number;
-  offset?: number;
 }
 
 interface ReportBody {
@@ -797,7 +787,7 @@ export async function utilityRoutes(fastify: FastifyInstance): Promise<void> {
   // GET /audit - Audit log entries
   fastify.get<{ Querystring: AuditQuery }>('/audit', {
     schema: {
-      description: 'Get audit log entries with filtering',
+      description: 'Get audit log entries with filtering. Admin only when OIDC is on.',
       tags: ['Audit'],
       querystring: {
         type: 'object',
@@ -814,9 +804,25 @@ export async function utilityRoutes(fastify: FastifyInstance): Promise<void> {
             type: 'string',
             description: 'Filter by specific entity ID',
           },
+          area: {
+            type: 'string',
+            enum: AUDIT_AREA_NAMES,
+            description: 'Filter by an area of the product: all its operations',
+          },
+          actor: {
+            type: 'string',
+            minLength: 1,
+            maxLength: 200,
+            description: 'Filter by a part of the name of the caller',
+          },
+          includeInternal: {
+            type: 'boolean',
+            default: true,
+            description: 'false: without the reads of this log (audit.list) and the steps of the key store (kms.*)',
+          },
           status: {
             type: 'string',
-            enum: ['success', 'failure'],
+            enum: AUDIT_STATUSES,
             description: 'Filter by status',
           },
           startDate: {
@@ -838,7 +844,19 @@ export async function utilityRoutes(fastify: FastifyInstance): Promise<void> {
             type: 'integer',
             minimum: 0,
             default: 0,
-            description: 'Number of items to skip',
+            description: 'Number of items to skip. New rows move the pages: use `after` to read the whole log',
+          },
+          after: {
+            type: 'string',
+            minLength: 1,
+            maxLength: 100,
+            description: 'The id of the last item of a page: gives the next page (older rows)',
+          },
+          before: {
+            type: 'string',
+            minLength: 1,
+            maxLength: 100,
+            description: 'The id of the first item of a page: gives the page before it (newer rows)',
           },
         },
       },
@@ -857,7 +875,7 @@ export async function utilityRoutes(fastify: FastifyInstance): Promise<void> {
                   entityType: { type: 'string' },
                   entityId: { type: 'string', nullable: true },
                   ipAddress: { type: 'string', nullable: true },
-                  status: { type: 'string', enum: ['success', 'failure'] },
+                  status: { type: 'string', enum: AUDIT_STATUSES },
                   details: { type: 'object', nullable: true, additionalProperties: true },
                   actorType: { type: 'string', nullable: true, enum: ['user', 'integration', 'ssh_token', 'anonymous', null], description: 'Kind of caller that did the action; null for rows written before actors were recorded' },
                   actorId: { type: 'string', nullable: true, description: 'OIDC subject, integration id or SSH fleet token id' },
@@ -877,97 +895,15 @@ export async function utilityRoutes(fastify: FastifyInstance): Promise<void> {
           },
         },
         400: errorResponseSchema,
+        403: errorResponseSchema,
         500: errorResponseSchema,
       },
     },
   }, async (request, reply) => {
-    const { operation, entityType, entityId, status, startDate, endDate, limit = 100, offset = 0 } = request.query;
-
+    if (!canReadAudit(request.user)) return sendError(reply, 403, 'FORBIDDEN', 'Admin role required');
     try {
-      // Build WHERE conditions
-      const conditions: SQL[] = [];
-
-      if (operation) {
-        conditions.push(eq(auditLog.operation, operation));
-      }
-
-      if (entityType) {
-        conditions.push(eq(auditLog.entityType, entityType));
-      }
-
-      if (entityId) {
-        conditions.push(eq(auditLog.entityId, entityId));
-      }
-
-      if (status) {
-        conditions.push(eq(auditLog.status, status));
-      }
-
-      if (startDate) {
-        conditions.push(gte(auditLog.timestamp, new Date(startDate * 1000)));
-      }
-
-      if (endDate) {
-        conditions.push(lte(auditLog.timestamp, new Date(endDate * 1000)));
-      }
-
-      const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
-
-      // Get total count
-      const countResult = await db
-        .select({ count: sql<number>`count(*)` })
-        .from(auditLog)
-        .where(whereClause);
-      const totalCount = Number(countResult[0]?.count || 0);
-
-      // Query audit logs with pagination (most recent first)
-      const logs = await db
-        .select()
-        .from(auditLog)
-        .where(whereClause)
-        .orderBy(desc(auditLog.timestamp))
-        .limit(limit)
-        .offset(offset);
-
-      // Parse details JSON for each log entry
-      const formattedLogs = logs.map((log) => ({
-        id: log.id,
-        timestamp: log.timestamp.toISOString(),
-        operation: log.operation,
-        entityType: log.entityType,
-        entityId: log.entityId,
-        ipAddress: log.ipAddress,
-        status: log.status,
-        details: log.details ? JSON.parse(log.details) : null,
-        actorType: log.actorType,
-        actorId: log.actorId,
-        actorName: log.actorName,
-      }));
-
-      // Create audit log entry for this query (non-blocking)
-      createAuditLog({
-        db,
-        operation: 'audit.list',
-        entityType: 'audit',
-        status: 'success',
-        details: {
-          filters: { operation, entityType, entityId, status, startDate, endDate },
-          resultCount: formattedLogs.length,
-        },
-        ipAddress: request.ip,
-      }).catch(() => {
-        // Ignore audit log errors to prevent recursion
-      });
-
-      return {
-        items: formattedLogs,
-        totalCount,
-        pagination: {
-          limit,
-          offset,
-          hasMore: offset + formattedLogs.length < totalCount,
-        },
-      };
+      const { items, totalCount, limit, offset, hasMore } = await listAuditLog(db, request.query, request.ip);
+      return { items, totalCount, pagination: { limit, offset, hasMore } };
     } catch (error) {
       logger.error({ error }, 'Audit log query failed');
       return sendError(reply, 500, 'AUDIT_ERROR', 'Failed to query audit logs');
@@ -977,7 +913,7 @@ export async function utilityRoutes(fastify: FastifyInstance): Promise<void> {
   // POST /reports - Generate reports
   fastify.post<{ Body: ReportBody }>('/reports', {
     schema: {
-      description: 'Generate reports (certificate inventory, revocation, CA operations)',
+      description: 'Generate reports (certificate inventory, revocation, CA operations). The CA operations report comes from the audit log: admin only when OIDC is on.',
       tags: ['Audit'],
       body: {
         type: 'object',
@@ -1023,12 +959,14 @@ export async function utilityRoutes(fastify: FastifyInstance): Promise<void> {
           },
         },
         400: errorResponseSchema,
+        403: errorResponseSchema,
         501: errorResponseSchema,
         500: errorResponseSchema,
       },
     },
   }, async (request, reply) => {
     const { reportType, format = 'csv', caId, startDate, endDate } = request.body;
+    if (reportType === 'ca_operations' && !canReadAudit(request.user)) return sendError(reply, 403, 'FORBIDDEN', 'Admin role required');
 
     // Check for PDF format - not yet implemented
     if (format === 'pdf') {
