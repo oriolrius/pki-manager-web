@@ -1317,7 +1317,7 @@ docker run --rm -v my-certs:/target \\
                     const sanDns = cert.sanDns || [];
                     const sanIp = cert.sanIp || [];
                     const sanEmail = cert.sanEmail || [];
-                    const allSans = [...sanDns, ...sanIp, ...sanEmail];
+                    const allSans = [...sanDns, ...sanIp, ...sanEmail, ...(cert.sanUri || [])];
                     const sanDisplay = allSans.length > 0
                       ? allSans.slice(0, 2).join(', ') + (allSans.length > 2 ? ` +${allSans.length - 2}` : '')
                       : 'None';

@@ -53,7 +53,8 @@ export const searchRouter = router({
               like(certificates.subjectDn, searchPattern),
               like(certificates.serialNumber, searchPattern),
               like(certificates.sanDns, searchPattern),
-              like(certificates.sanEmail, searchPattern)
+              like(certificates.sanEmail, searchPattern),
+              like(certificates.sanUri, searchPattern)
             )!
           )
           .limit(limit);

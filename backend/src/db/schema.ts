@@ -97,6 +97,7 @@ export const certificates = sqliteTable(
     sanDns: text('san_dns'), // JSON array
     sanIp: text('san_ip'), // JSON array
     sanEmail: text('san_email'), // JSON array
+    sanUri: text('san_uri'), // JSON array; from CSRs of integrations
 
     // Cached PEM (used for offline-signed certs whose KMS object is a placeholder)
     certificatePem: text('certificate_pem'),

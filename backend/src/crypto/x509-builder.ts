@@ -26,6 +26,9 @@ import { OID, encodeExtension, keyIdentifier, type EncodedExtension } from './x5
 
 export class CertificateBuildError extends Error {}
 
+/** The CSR is well-formed, but it asks for something that PKI Manager does not issue. */
+export class CSRProfileError extends CertificateBuildError {}
+
 export type SigningHash = 'sha256' | 'sha384';
 
 /** Signs the DER TBS bytes; returns the X.509 signature value (RSA PKCS#1 v1.5 or ECDSA DER). */
@@ -253,12 +256,14 @@ export function parseCsr(der: Buffer): ParsedCsr {
   }
   const seen = new Set<string>();
   for (const ext of extensions) {
-    if (seen.has(ext.oid)) throw new CertificateBuildError(`CSR requests extension ${ext.oid} more than once`);
+    if (seen.has(ext.oid)) throw new CSRProfileError(`CSR requests extension ${ext.oid} more than once`);
     seen.add(ext.oid);
     if (ext.oid === OID.basicConstraints) {
-      const bc = parseDer(ext.value);
-      if (bc.children[0]?.tag === TAG.BOOLEAN && bc.children[0].value[0] === 0xff) {
-        throw new CertificateBuildError('CSR requests CA:TRUE');
+      // Only the two encodings of CA:FALSE. OpenSSL reads each non-zero BOOLEAN as TRUE, so a
+      // test for 0xff alone lets a CA request pass.
+      const bc = ext.value.toString('hex');
+      if (bc !== '3000' && bc !== '3003010100') {
+        throw new CSRProfileError('CSR requests CA:TRUE or a path length');
       }
     }
   }

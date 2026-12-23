@@ -352,7 +352,8 @@ export function parseCertificate(
 }
 
 /** Parse Node's newline/comma-separated DN string ("CN=x\nO=y") into a DistinguishedName. */
-function nodeDnToObject(dn: string) {
+function nodeDnToObject(dn: string | undefined) {
+  if (!dn) return {} as ReturnType<typeof parseDN>; // an empty subject: Node gives undefined
   return parseDN(dn.replace(/[\r\n]+/g, ',').replace(/,+/g, ','));
 }
 

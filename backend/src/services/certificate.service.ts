@@ -5,6 +5,7 @@ import { certificates, certificateAuthorities, auditLog } from '../db/schema.js'
 import { getKMSService } from '../kms/service.js';
 import { formatDN } from '../crypto/dn.js';
 import { findForgeExtension, parseCertificate } from '../crypto/x509.js';
+import { uriNamesOf } from '../crypto/csr-profile.js';
 import {
   isClientCertificateEmail,
   validateDomainName,
@@ -99,6 +100,7 @@ export interface CertificateListItem {
   sanDns: string[] | null;
   sanIp: string[] | null;
   sanEmail: string[] | null;
+  sanUri: string[] | null;
   renewedFromId: string | null;
   createdAt: Date;
   updatedAt: Date;
@@ -442,7 +444,8 @@ export class CertificateService {
           like(certificates.serialNumber, `%${search}%`),
           like(certificates.sanDns, `%${search}%`),
           like(certificates.sanIp, `%${search}%`),
-          like(certificates.sanEmail, `%${search}%`)
+          like(certificates.sanEmail, `%${search}%`),
+          like(certificates.sanUri, `%${search}%`)
         )!
       );
     }
@@ -491,6 +494,7 @@ export class CertificateService {
         sanDns: cert.sanDns ? JSON.parse(cert.sanDns) : null,
         sanIp: cert.sanIp ? JSON.parse(cert.sanIp) : null,
         sanEmail: cert.sanEmail ? JSON.parse(cert.sanEmail) : null,
+        sanUri: cert.sanUri ? JSON.parse(cert.sanUri) : null,
       };
     });
 
@@ -684,6 +688,7 @@ export class CertificateService {
       sanDns: certificate.sanDns ? JSON.parse(certificate.sanDns) : null,
       sanIp: certificate.sanIp ? JSON.parse(certificate.sanIp) : null,
       sanEmail: certificate.sanEmail ? JSON.parse(certificate.sanEmail) : null,
+      sanUri: certificate.sanUri ? JSON.parse(certificate.sanUri) : uriNamesOf(certificatePem),
       basicConstraints,
       fingerprints: {
         sha256: sha256Fingerprint,

@@ -1027,7 +1027,7 @@ function CertificateDetail() {
             <FontAwesomeIcon icon={faShield} className="h-5 w-5 text-primary mt-0.5" />
             <div className="flex-1">
               <h3 className="text-sm font-semibold mb-2">Subject Alternative Names (SAN)</h3>
-              {!cert.sanDns?.length && !cert.sanIp?.length && !cert.sanEmail?.length ? (
+              {!cert.sanDns?.length && !cert.sanIp?.length && !cert.sanEmail?.length && !cert.sanUri?.length ? (
                 <p className="text-sm text-muted-foreground">None</p>
               ) : (
                 <div className="space-y-2">
@@ -1062,6 +1062,18 @@ function CertificateDetail() {
                         {cert.sanEmail.map((email, idx) => (
                           <span key={idx} className="inline-flex items-center px-2 py-0.5 rounded text-xs font-mono bg-background border">
                             {email}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {cert.sanUri && cert.sanUri.length > 0 && (
+                    <div>
+                      <span className="text-xs text-muted-foreground">URI:</span>
+                      <div className="flex flex-wrap gap-1.5 mt-1">
+                        {cert.sanUri.map((uri, idx) => (
+                          <span key={idx} className="inline-flex items-center px-2 py-0.5 rounded text-xs font-mono bg-background border">
+                            {uri}
                           </span>
                         ))}
                       </div>
