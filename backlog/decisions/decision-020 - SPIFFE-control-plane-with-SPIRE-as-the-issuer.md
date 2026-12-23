@@ -7,7 +7,7 @@ status: Accepted
 ## Context
 
 <!-- SECTION:CONTEXT:BEGIN -->
-Applications that call each other need an identity. Today PKI Manager can issue a client certificate, and in Kubernetes cert-manager keeps its key and renews it. In all other places a person must copy the key, keep it safe and renew it. SPIFFE defines short-lived identities (`spiffe://<domain>/<name>`) and SPIRE is its reference implementation: a server that signs, and an agent on each host that recognises a program and gives it a certificate, for one hour by default.
+Applications that call each other need an identity. Today PKI Manager can issue a client certificate, and in Kubernetes cert-manager keeps its key and renews it. In other places the application or its operator keeps the key and renews the certificate. SPIFFE defines short-lived identities (`spiffe://<domain>/<name>`) and SPIRE is its reference implementation: a server that signs, and an agent on each host that recognises a program and gives it a certificate, for one hour by default.
 
 Facts that set the choice (checked on 2026-12-23 with SPIRE 1.17.0):
 
