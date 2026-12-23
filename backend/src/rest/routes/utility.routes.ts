@@ -841,12 +841,19 @@ export async function utilityRoutes(fastify: FastifyInstance): Promise<void> {
             type: 'integer',
             minimum: 0,
             default: 0,
-            description: 'Number of items to skip',
+            description: 'Number of items to skip. New rows move the pages: use `after` to read the whole log',
           },
-          upTo: {
-            type: 'integer',
-            minimum: 1,
-            description: 'The pagination.upTo of the first page: rows written after it do not move the next pages',
+          after: {
+            type: 'string',
+            minLength: 1,
+            maxLength: 100,
+            description: 'The id of the last item of a page: gives the next page (older rows)',
+          },
+          before: {
+            type: 'string',
+            minLength: 1,
+            maxLength: 100,
+            description: 'The id of the first item of a page: gives the page before it (newer rows)',
           },
         },
       },
@@ -880,7 +887,6 @@ export async function utilityRoutes(fastify: FastifyInstance): Promise<void> {
                 limit: { type: 'integer' },
                 offset: { type: 'integer' },
                 hasMore: { type: 'boolean' },
-                upTo: { type: 'integer', description: 'Send it with the next pages' },
               },
             },
           },
@@ -893,8 +899,8 @@ export async function utilityRoutes(fastify: FastifyInstance): Promise<void> {
   }, async (request, reply) => {
     if (!canReadAudit(request.user)) return sendError(reply, 403, 'FORBIDDEN', 'Admin role required');
     try {
-      const { items, totalCount, limit, offset, upTo } = await listAuditLog(db, request.query, request.ip);
-      return { items, totalCount, pagination: { limit, offset, hasMore: offset + items.length < totalCount, upTo } };
+      const { items, totalCount, limit, offset, hasMore } = await listAuditLog(db, request.query, request.ip);
+      return { items, totalCount, pagination: { limit, offset, hasMore } };
     } catch (error) {
       logger.error({ error }, 'Audit log query failed');
       return sendError(reply, 500, 'AUDIT_ERROR', 'Failed to query audit logs');

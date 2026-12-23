@@ -12,8 +12,9 @@ export interface AuditSearch {
   from?: string;
   to?: string;
   page?: number;
-  /** The last row when the person opened page 1: new rows do not move the pages. */
-  upTo?: number;
+  /** The id of the row next to the page, on its newer or older side: other rows do not move the page. */
+  after?: string;
+  before?: string;
 }
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -29,12 +30,13 @@ const text = (value: unknown): string | undefined => (typeof value === 'string' 
 /** TanStack Router `validateSearch`: a value that is not valid is dropped. */
 export function validateAuditSearch(search: Record<string, unknown>): AuditSearch {
   const positive = (value: unknown) => (Number.isInteger(Number(value)) && Number(value) > 0 ? Number(value) : undefined);
+  const rowId = (value: unknown) => (typeof value === 'string' && value.length > 0 && value.length <= 100 ? value : undefined);
   const page = positive(search.page);
   return {
     area: typeof search.area === 'string' && Object.hasOwn(AUDIT_AREAS, search.area) ? search.area as AuditSearch['area'] : undefined,
     result: typeof search.result === 'string' && Object.hasOwn(AUDIT_RESULTS, search.result) ? search.result as AuditSearch['result'] : undefined,
     who: text(search.who), object: text(search.object), from: day(search.from), to: day(search.to),
-    page: page === 1 ? undefined : page, upTo: positive(search.upTo),
+    page: page === 1 ? undefined : page, after: rowId(search.after), before: rowId(search.before),
   };
 }
 
@@ -47,7 +49,7 @@ export function auditListInput(s: AuditSearch) {
     endDate: s.to ? seconds(s.to, '23:59:59') : undefined,
     // Without an area, the steps of the key store and the reads of this log hide what people did.
     includeInternal: s.area ? undefined : false,
-    limit: AUDIT_PAGE_SIZE, offset: ((s.page ?? 1) - 1) * AUDIT_PAGE_SIZE, upTo: s.upTo,
+    limit: AUDIT_PAGE_SIZE, offset: s.after || s.before ? 0 : ((s.page ?? 1) - 1) * AUDIT_PAGE_SIZE, after: s.after, before: s.before,
   };
 }
 
