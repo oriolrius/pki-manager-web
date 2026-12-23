@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from '@tanstack/react-router';
 import { ChevronLeft, ChevronRight, ScrollText } from 'lucide-react';
 import { Fragment, useEffect, useState, type ReactNode } from 'react';
-import { actorKind, AUDIT_AREAS, AUDIT_PAGE_SIZE, AUDIT_RESULTS, auditListInput, operationName, reasonOf, validateAuditSearch, type AuditSearch } from '@/lib/audit';
+import { actorKind, actorLabel, AUDIT_AREAS, AUDIT_PAGE_SIZE, AUDIT_RESULTS, auditListInput, FIRST_DAY, operationName, reasonOf, validateAuditSearch, type AuditSearch } from '@/lib/audit';
 import { trpc } from '@/lib/trpc';
 
 export const Route = createFileRoute('/audit')({ component: AuditPage, validateSearch: validateAuditSearch });
@@ -15,28 +15,37 @@ function Filter({ id, label, children }: { id: string; label: string; children: 
 }
 
 /** Types in the field, and changes the URL when the typing stops. */
-function TextFilter({ id, label, value, placeholder, onChange }: { id: string; label: string; value: string; placeholder?: string; onChange: (value: string) => void }) {
+function DraftFilter({ id, label, value, onChange, ...input }: { id: string; label: string; value: string; type?: 'date'; min?: string; max?: string; placeholder?: string; onChange: (value: string) => void }) {
   const [draft, setDraft] = useState(value);
   const [seen, setSeen] = useState(value);
-  if (seen !== value) { setSeen(value); setDraft(value); }
+  const [sent, setSent] = useState(value);
+  if (seen !== value) {
+    setSeen(value);
+    setSent(value);
+    // A value that this field sent must not remove the keys typed after it.
+    if (value !== sent) setDraft(value);
+  }
   useEffect(() => {
-    if (draft === value) return;
-    const timer = setTimeout(() => onChange(draft), 300);
+    // While a person types the year 2026, the browser gives 0002, 0020 and 0202.
+    if (draft === sent || (input.type === 'date' && draft !== '' && draft < FIRST_DAY)) return;
+    const timer = setTimeout(() => { setSent(draft); onChange(draft); }, 300);
     return () => clearTimeout(timer);
   });
-  return <Filter id={id} label={label}><input id={id} className={INPUT} maxLength={200} autoComplete="off" placeholder={placeholder} value={draft} onChange={(e) => setDraft(e.target.value)} /></Filter>;
+  return <Filter id={id} label={label}><input id={id} className={INPUT} maxLength={200} autoComplete="off" {...input} value={draft} onChange={(e) => setDraft(e.target.value)} /></Filter>;
 }
 
-function ObjectLink({ type, id, onFilter }: { type: string; id: string | null; onFilter: (id: string) => void }) {
+function ObjectLink({ operation, type, id, onFilter }: { operation: string; type: string; id: string | null; onFilter: (id: string) => void }) {
   if (!id) return <>{type}</>;
   const className = 'text-primary underline';
+  // The rows of the key store can have the ID of a different object.
+  const page = operation.startsWith('kms.') ? undefined : type;
   return (
     <>
       {type} <span className="break-all font-mono text-xs">{id}</span>{' '}
-      {type === 'ca' && <Link to="/cas/$id" params={{ id }} className={className}>Open</Link>}
-      {type === 'certificate' && <Link to="/certificates/$id" params={{ id }} className={className}>Open</Link>}
-      {type === 'ssh_ca' && <Link to="/ssh/cas/$id" params={{ id }} className={className}>Open</Link>}
-      {type === 'ssh_host' && <Link to="/ssh/hosts/$id" params={{ id }} className={className}>Open</Link>}{' '}
+      {page === 'ca' && <Link to="/cas/$id" params={{ id }} className={className}>Open</Link>}
+      {page === 'certificate' && <Link to="/certificates/$id" params={{ id }} className={className}>Open</Link>}
+      {page === 'ssh_ca' && <Link to="/ssh/cas/$id" params={{ id }} className={className}>Open</Link>}
+      {page === 'ssh_host' && <Link to="/ssh/hosts/$id" params={{ id }} className={className}>Open</Link>}{' '}
       <button type="button" className={className} onClick={() => onFilter(id)}>Only this object</button>
     </>
   );
@@ -46,6 +55,8 @@ function AuditPage() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const [open, setOpen] = useState<string | null>(null);
+  // A new key makes the fields again, without the text that is not in the URL yet.
+  const [resets, setResets] = useState(0);
   // Each read writes a row in the same log, so the page does not refresh by itself.
   const query = trpc.audit.list.useQuery(auditListInput(search), { placeholderData: (previous) => previous, refetchOnWindowFocus: false });
   const set = (change: Partial<AuditSearch>) => void navigate({ search: (s) => validateAuditSearch({ ...s, page: undefined, ...change }), replace: !('page' in change) });
@@ -78,13 +89,13 @@ function AuditPage() {
             {Object.entries(AUDIT_RESULTS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
         </Filter>
-        <TextFilter id="audit-who" label="Who" value={search.who ?? ''} placeholder="Part of the name" onChange={(who) => set({ who })} />
-        <TextFilter id="audit-object" label="Object ID" value={search.object ?? ''} placeholder="Full ID" onChange={(object) => set({ object })} />
-        <Filter id="audit-from" label="From"><input id="audit-from" type="date" className={INPUT} max={search.to} value={search.from ?? ''} onChange={(e) => set({ from: e.target.value })} /></Filter>
-        <Filter id="audit-to" label="To"><input id="audit-to" type="date" className={INPUT} min={search.from} value={search.to ?? ''} onChange={(e) => set({ to: e.target.value })} /></Filter>
+        <DraftFilter key={`who${resets}`} id="audit-who" label="Who" value={search.who ?? ''} placeholder="Part of the name" onChange={(who) => set({ who })} />
+        <DraftFilter key={`object${resets}`} id="audit-object" label="Object ID" value={search.object ?? ''} placeholder="Full ID" onChange={(object) => set({ object })} />
+        <DraftFilter key={`from${resets}`} id="audit-from" label="From" type="date" max={search.to} value={search.from ?? ''} onChange={(from) => set({ from })} />
+        <DraftFilter key={`to${resets}`} id="audit-to" label="To" type="date" min={search.from} value={search.to ?? ''} onChange={(to) => set({ to })} />
         <p className="col-span-full text-xs text-muted-foreground">
           {!search.area && 'The internal steps of the key store and the reads of this log are not in this list. Select their area to see them. '}
-          {filtered && <Link to="/audit" className="text-primary underline">Remove the filters</Link>}
+          {filtered && <Link to="/audit" className="text-primary underline" onClick={() => setResets((n) => n + 1)}>Remove the filters</Link>}
         </p>
       </form>
 
@@ -101,7 +112,7 @@ function AuditPage() {
                     <tr className="align-top hover:bg-muted/50">
                       <td className="whitespace-nowrap px-4 py-2">{time(row.timestamp)}</td>
                       <td className="px-4 py-2">{operationName(row.operation)}{operationName(row.operation) !== row.operation && <div className="font-mono text-xs text-muted-foreground">{row.operation}</div>}</td>
-                      <td className="px-4 py-2"><div className="break-words">{row.actorName ?? '—'}</div>{row.actorType !== 'anonymous' && <div className="text-xs text-muted-foreground">{actorKind(row.actorType)}</div>}</td>
+                      <td className="px-4 py-2"><div className="break-words">{actorLabel(row)}</div>{row.actorName && row.actorType !== 'anonymous' && <div className="text-xs text-muted-foreground">{actorKind(row.actorType)}</div>}</td>
                       <td className="px-4 py-2 font-mono text-xs">{row.ipAddress ?? '—'}</td>
                       <td className="max-w-xs px-4 py-2">
                         <span className={row.status === 'failure' ? 'font-medium text-destructive' : row.status === 'partial' ? 'font-medium text-amber-700 dark:text-amber-400' : ''}>{AUDIT_RESULTS[row.status]}</span>
@@ -111,7 +122,7 @@ function AuditPage() {
                     </tr>
                     {open === row.id && (
                       <tr><td colSpan={6} className="space-y-2 bg-muted/30 px-4 py-3">
-                        <p>Object: <ObjectLink type={row.entityType} id={row.entityId} onFilter={(object) => set({ object, area: undefined })} /></p>
+                        <p>Object: <ObjectLink operation={row.operation} type={row.entityType} id={row.entityId} onFilter={(object) => set({ object, area: undefined })} /></p>
                         {row.actorId && <p>ID of the caller: <span className="break-all font-mono text-xs">{row.actorId}</span></p>}
                         <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-all rounded-md border bg-background p-3 text-xs">{JSON.stringify(row.details ?? {}, null, 2)}</pre>
                       </td></tr>

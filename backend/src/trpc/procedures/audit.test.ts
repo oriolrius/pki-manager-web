@@ -5,6 +5,7 @@ import { auditLog } from '../../db/schema.js';
 import { appRouter } from '../router.js';
 import { createContext } from '../context.js';
 import { createAuditLog } from '../../lib/audit.js';
+import { runWithAuditActor } from '../../lib/audit-actor.js';
 import type { FastifyRequest, FastifyReply } from 'fastify';
 
 describe('Audit Router', () => {
@@ -139,6 +140,14 @@ describe('Audit Router', () => {
       for (const n of [1, 2, 3, 4]) await db.insert(auditLog).values({ id: randomUUID(), timestamp, operation: 'order.test', entityType: 'system', entityId: String(n) });
       const page = async (offset: number) => (await caller.audit.list({ operation: 'order.test', limit: 2, offset })).items.map((i) => i.entityId);
       expect([...await page(0), ...await page(2)]).toEqual(['4', '3', '2', '1']);
+    });
+
+    it('has the actor in a row that does not use createAuditLog', async () => {
+      const actor = { type: 'user', id: 'sub-alex', name: 'alex-direct' } as const;
+      await runWithAuditActor(actor, async () => { await db.insert(auditLog).values({ id: randomUUID(), operation: 'ca.create', entityType: 'ca', entityId: 'direct', status: 'success' }); });
+      await runWithAuditActor(undefined, async () => { await db.insert(auditLog).values({ id: randomUUID(), operation: 'ca.create', entityType: 'ca', entityId: 'no-actor', status: 'success' }); });
+      expect((await caller.audit.list({ actor: 'alex-direct' })).items).toMatchObject([{ entityId: 'direct', actorType: 'user', actorId: 'sub-alex', actorName: 'alex-direct' }]);
+      expect((await caller.audit.list({ entityId: 'no-actor' })).items).toMatchObject([{ actorType: null, actorId: null, actorName: null }]);
     });
 
     it('should support pagination', async () => {
