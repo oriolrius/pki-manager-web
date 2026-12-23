@@ -255,10 +255,12 @@ export class IntegrationService {
     if (existing[0].revokedAt) throw new IntegrationRevokedError(id);
 
     const now = new Date();
-    await ctx.db
+    const revoked = await ctx.db
       .update(integrations)
       .set({ revokedAt: now, updatedAt: now })
-      .where(eq(integrations.id, id));
+      .where(and(eq(integrations.id, id), isNull(integrations.revokedAt)))
+      .returning({ id: integrations.id });
+    if (revoked.length === 0) throw new IntegrationRevokedError(id); // another request was first
 
     await ctx.db.insert(auditLog).values({
       id: randomUUID(),

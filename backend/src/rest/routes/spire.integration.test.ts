@@ -239,7 +239,10 @@ describe('SPIRE upstream routes', () => {
     await caller.spiffe.revokeToken({ name, tokenId: tokens[0].id });
     await Promise.allSettled([kits(), caller.spiffe.setStatus({ name, status: 'archived' }), caller.spiffe.revokeToken({ name, tokenId: tokens[1].id }), caller.spiffe.setStatus({ name, status: 'active' })]);
     expect(await caller.spiffe.get({ name })).toMatchObject({ status: 'archived', tokens: [] });
-    const all = await db.select().from(integrations).where(eq(integrations.caId, caId));
+    const generic = await getIntegrationService().register(ctx, { name: 'twice', caId: generalId, kind: 'generic' });
+    const twice = await Promise.allSettled([1, 2].map(() => getIntegrationService().revoke(ctx, generic.id)));
+    expect(twice.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    const all = [generic, ...await db.select().from(integrations).where(eq(integrations.caId, caId))];
     for (const t of all) expect(await db.select().from(auditLog).where(and(eq(auditLog.entityId, t.id), eq(auditLog.operation, 'integration.revoke'), eq(auditLog.status, 'success')))).toHaveLength(1);
   });
   it2('limit the signatures of one hour', async () => {
