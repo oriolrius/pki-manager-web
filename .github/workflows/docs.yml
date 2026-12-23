@@ -13,9 +13,9 @@ name: Docs site
 on:
   push:
     branches: [main]
-    paths: ['docs/**', 'site/**', '**/*.md', '!backlog/tasks/**', '!backlog/archive/**', '!backlog/milestones/**', 'backend/src/**', 'openbao/**', 'scripts/openbao-*.sh', 'package.json', '.github/workflows/docs.yml']
+    paths: ['docs/**', 'site/**', '**/*.md', '!backlog/tasks/**', '!backlog/completed/**', '!backlog/archive/**', '!backlog/milestones/**', 'backend/src/**', 'openbao/**', 'scripts/openbao-*.sh', 'package.json', '.github/workflows/docs.yml']
   pull_request:
-    paths: ['docs/**', 'site/**', '**/*.md', '!backlog/tasks/**', '!backlog/archive/**', '!backlog/milestones/**', 'backend/src/**', 'openbao/**', 'scripts/openbao-*.sh', 'package.json', '.github/workflows/docs.yml']
+    paths: ['docs/**', 'site/**', '**/*.md', '!backlog/tasks/**', '!backlog/completed/**', '!backlog/archive/**', '!backlog/milestones/**', 'backend/src/**', 'openbao/**', 'scripts/openbao-*.sh', 'package.json', '.github/workflows/docs.yml']
   workflow_dispatch:
 
 permissions:
