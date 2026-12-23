@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { db } from '../../db/client.js';
-import { auditLog } from '../../db/schema.js';
+import { auditLog, sshHosts } from '../../db/schema.js';
 import { appRouter } from '../router.js';
 import { createContext } from '../context.js';
 import { createAuditLog } from '../../lib/audit.js';
@@ -70,6 +70,18 @@ describe('Audit Router', () => {
       expect(result.totalCount).toBeGreaterThanOrEqual(3);
       expect(result.limit).toBe(100);
       expect(result.offset).toBe(0);
+    });
+
+    it('tells if the object of a row is still there', async () => {
+      const id = randomUUID();
+      await db.insert(sshHosts).values({ id, fqdn: `${id}.test` });
+      await createAuditLog({ db, operation: 'ssh.host.renew', entityType: 'ssh_host', entityId: id, status: 'success' });
+      // An id with a different kind of object is not that object.
+      await createAuditLog({ db, operation: 'ca.create', entityType: 'ca', entityId: id, status: 'success' });
+      const exists = async () => (await caller.audit.list({ entityId: id })).items.map((row) => [row.entityType, row.objectExists]);
+      expect(await exists()).toEqual([['ca', false], ['ssh_host', true]]);
+      await db.delete(sshHosts).where(eq(sshHosts.id, id));
+      expect(await exists()).toEqual([['ca', false], ['ssh_host', false]]);
     });
 
     it('should filter by operation', async () => {

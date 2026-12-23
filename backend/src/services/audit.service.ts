@@ -1,7 +1,7 @@
 /** Reads the audit log for the web UI (tRPC) and the REST API. The rows are written by lib/audit.ts. */
 import { and, asc, desc, eq, gte, inArray, like, lte, ne, notLike, or, sql, type SQL } from 'drizzle-orm';
 import type { db as database } from '../db/client.js';
-import { auditLog } from '../db/schema.js';
+import { auditLog, certificateAuthorities, certificates, sshCas, sshHosts } from '../db/schema.js';
 import { createAuditLog } from '../lib/audit.js';
 import { isOIDCEnabled } from '../lib/oidc.js';
 
@@ -39,6 +39,20 @@ export interface AuditQuery {
   before?: string;
 }
 
+/** The objects that have a page in the web UI. */
+const OBJECT_TABLES = { ca: certificateAuthorities, certificate: certificates, ssh_ca: sshCas, ssh_host: sshHosts };
+
+/** The ids of the objects in these rows that are still in the database. */
+async function existingObjects(db: typeof database, rows: { entityType: string; entityId: string | null }[]): Promise<Set<string>> {
+  const found = new Set<string>();
+  for (const [type, table] of Object.entries(OBJECT_TABLES)) {
+    const ids = [...new Set(rows.flatMap((row) => (row.entityType === type && row.entityId ? [row.entityId] : [])))];
+    if (ids.length === 0) continue;
+    for (const { id } of await db.select({ id: table.id }).from(table).where(inArray(table.id, ids))) found.add(`${type}:${id}`);
+  }
+  return found;
+}
+
 const contains = (text: string): string => `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 
 const parseDetails = (text: string | null): Record<string, unknown> | null => {
@@ -74,11 +88,13 @@ export async function listAuditLog(db: typeof database, query: AuditQuery, ipAdd
   const end = rows.at(-1);
   const hasMore = end !== undefined && (await db.select({ id: auditLog.id }).from(auditLog).where(than('<', end.id)).limit(1)).length > 0;
 
+  const existing = await existingObjects(db, rows);
+
   // A read of the log is an action too. createAuditLog does not throw.
   void createAuditLog({ db, operation: 'audit.list', entityType: 'audit', status: 'success', ipAddress, details: { filters, resultCount: rows.length } });
 
   return {
-    items: rows.map(({ timestamp, details, ...row }) => ({ ...row, timestamp: timestamp.toISOString(), details: parseDetails(details) })),
+    items: rows.map(({ timestamp, details, ...row }) => ({ ...row, timestamp: timestamp.toISOString(), details: parseDetails(details), objectExists: existing.has(`${row.entityType}:${row.entityId}`) })),
     totalCount: Number(count),
     limit,
     offset,

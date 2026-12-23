@@ -34,11 +34,11 @@ function DraftFilter({ id, label, value, onChange, ...input }: { id: string; lab
   return <Filter id={id} label={label}><input id={id} className={INPUT} maxLength={200} autoComplete="off" {...input} value={draft} onChange={(e) => setDraft(e.target.value)} /></Filter>;
 }
 
-function ObjectLink({ operation, status, type, id, onFilter }: { operation: string; status: string; type: string; id: string | null; onFilter: (id: string) => void }) {
+function ObjectLink({ exists, type, id, onFilter }: { exists: boolean; type: string; id: string | null; onFilter: (id: string) => void }) {
   if (!id) return <>{type}</>;
   const className = 'text-primary underline';
-  // The rows of the key store can have the ID of a different object, and a deleted object has no page.
-  const page = operation.startsWith('kms.') || (status === 'success' && /\.(delete|bulkDelete|remove)$/.test(operation)) ? undefined : type;
+  // A deleted object has no page, and a row of the key store can have the ID of a different object.
+  const page = exists ? type : undefined;
   return (
     <>
       {type} <span className="break-all font-mono text-xs">{id}</span>{' '}
@@ -127,7 +127,7 @@ function AuditPage() {
                     </tr>
                     {open === row.id && (
                       <tr><td colSpan={6} className="space-y-2 bg-muted/30 px-4 py-3">
-                        <p>Object: <ObjectLink operation={row.operation} status={row.status} type={row.entityType} id={row.entityId} onFilter={(object) => set({ object })} /></p>
+                        <p>Object: <ObjectLink exists={row.objectExists} type={row.entityType} id={row.entityId} onFilter={(object) => set({ object })} /></p>
                         {row.actorId && <p>ID of the caller: <span className="break-all font-mono text-xs">{row.actorId}</span></p>}
                         <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-all rounded-md border bg-background p-3 text-xs">{JSON.stringify(row.details ?? {}, null, 2)}</pre>
                       </td></tr>
