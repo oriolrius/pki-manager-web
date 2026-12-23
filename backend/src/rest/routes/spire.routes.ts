@@ -59,7 +59,7 @@ export async function spireRoutes(fastify: FastifyInstance) {
   });
   fastify.addHook('onRequest', async (req: FastifyRequest, reply: FastifyReply) => {
     const header = req.headers['x-vault-token'];
-    const integration = await getIntegrationService().verifyToken({ db, ipAddress: req.ip }, typeof header === 'string' ? header : '');
+    const integration = await getIntegrationService().verifyToken({ db, ipAddress: req.ip }, typeof header === 'string' ? header : '', 'spire');
     if (!integration || integration.kind !== 'spire') {
       if (budget.allow(req.ip)) {
         const known = await getIntegrationService().identifyToken({ db, ipAddress: req.ip }, typeof header === 'string' ? header : '');

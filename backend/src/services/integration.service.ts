@@ -7,6 +7,9 @@ import type { ServiceContext } from './types.js';
 
 const TOKEN_PREFIX = 'pkimg_';
 
+/** The handle that `db.transaction` gives. better-sqlite3 transactions are synchronous. */
+export type DbTransaction = Parameters<Parameters<ServiceContext['db']['transaction']>[0]>[0];
+
 export class IntegrationNotFoundError extends Error {
   constructor(id: string) {
     super(`Integration not found: ${id}`);
@@ -79,18 +82,20 @@ function generateToken(): { token: string; prefix: string; hash: string } {
 }
 
 export class IntegrationService {
-  async register(ctx: ServiceContext, params: RegisterIntegrationParams): Promise<RegisterIntegrationResult> {
+  /** `claim` runs in the transaction that saves the token. When it throws, there is no token. */
+  async register(ctx: ServiceContext, params: RegisterIntegrationParams, claim?: (tx: DbTransaction) => void): Promise<RegisterIntegrationResult> {
     try {
-      return await this.registerIdentity(ctx, params);
+      return await this.registerIdentity(ctx, params, claim);
     } catch (error) {
       await this.auditFailure(ctx, 'integration.register', params.caId, error);
       throw error;
     }
   }
 
-  async revoke(ctx: ServiceContext, id: string): Promise<{ id: string; revokedAt: string }> {
+  /** A SPIRE token belongs to its trust domain: only the domain operations revoke it (`fromDomain`). */
+  async revoke(ctx: ServiceContext, id: string, fromDomain = false): Promise<{ id: string; revokedAt: string }> {
     try {
-      return await this.revokeIdentity(ctx, id);
+      return await this.revokeIdentity(ctx, id, fromDomain);
     } catch (error) {
       await this.auditFailure(ctx, 'integration.revoke', id, error);
       throw error;
@@ -108,7 +113,7 @@ export class IntegrationService {
   /**
    * Register a new service integration bound to a single CA. Returns plaintext token once.
    */
-  private async registerIdentity(ctx: ServiceContext, params: RegisterIntegrationParams): Promise<RegisterIntegrationResult> {
+  private async registerIdentity(ctx: ServiceContext, params: RegisterIntegrationParams, claim?: (tx: DbTransaction) => void): Promise<RegisterIntegrationResult> {
     const ca = await ctx.db
       .select()
       .from(certificateAuthorities)
@@ -129,29 +134,32 @@ export class IntegrationService {
     const { token, prefix, hash } = generateToken();
     const now = new Date();
 
-    await ctx.db.insert(integrations).values({
-      id,
-      name: params.name,
-      description: params.description ?? null,
-      caId: params.caId,
-      kind: params.kind ?? 'generic',
-      tokenHash: hash,
-      tokenPrefix: prefix,
-      createdBy: params.createdBy ?? null,
-      lastSeen: null,
-      revokedAt: null,
-      createdAt: now,
-      updatedAt: now,
-    });
+    ctx.db.transaction((tx) => {
+      claim?.(tx);
+      tx.insert(integrations).values({
+        id,
+        name: params.name,
+        description: params.description ?? null,
+        caId: params.caId,
+        kind: params.kind ?? 'generic',
+        tokenHash: hash,
+        tokenPrefix: prefix,
+        createdBy: params.createdBy ?? null,
+        lastSeen: null,
+        revokedAt: null,
+        createdAt: now,
+        updatedAt: now,
+      }).run();
 
-    await ctx.db.insert(auditLog).values({
-      id: randomUUID(),
-      operation: 'integration.register',
-      entityType: 'integration',
-      entityId: id,
-      status: 'success',
-      details: JSON.stringify({ name: params.name, caId: params.caId, createdBy: params.createdBy }),
-      ipAddress: ctx.ipAddress,
+      tx.insert(auditLog).values({
+        id: randomUUID(),
+        operation: 'integration.register',
+        entityType: 'integration',
+        entityId: id,
+        status: 'success',
+        details: JSON.stringify({ name: params.name, caId: params.caId, createdBy: params.createdBy }),
+        ipAddress: ctx.ipAddress,
+      }).run();
     });
 
     logger.info({ integrationId: id, name: params.name, caId: params.caId }, 'Integration registered');
@@ -229,9 +237,10 @@ export class IntegrationService {
     return found;
   }
 
-  private async revokeIdentity(ctx: ServiceContext, id: string): Promise<{ id: string; revokedAt: string }> {
+  private async revokeIdentity(ctx: ServiceContext, id: string, fromDomain: boolean): Promise<{ id: string; revokedAt: string }> {
     const existing = await ctx.db.select().from(integrations).where(eq(integrations.id, id)).limit(1);
     if (!existing || existing.length === 0) throw new IntegrationNotFoundError(id);
+    if (existing[0].kind === 'spire' && !fromDomain) throw new CaPurposeError('This token belongs to a SPIFFE trust domain. Revoke it on the page of the domain');
     if (existing[0].revokedAt) throw new IntegrationRevokedError(id);
 
     const now = new Date();
@@ -254,11 +263,6 @@ export class IntegrationService {
     return { id, revokedAt: now.toISOString() };
   }
 
-  /**
-   * Verify bearer token. Returns integration if valid + active, null otherwise.
-   * Constant-time comparison via timingSafeEqual on SHA-256 hashes.
-   * Updates lastSeen on success.
-   */
   /** The integration of a token that was refused, also when it is revoked. For the audit log only: it gives no access. */
   async identifyToken(ctx: ServiceContext, token: string): Promise<{ id: string; name: string } | null> {
     if (!token.startsWith(TOKEN_PREFIX)) return null;
@@ -266,7 +270,12 @@ export class IntegrationService {
     return row ?? null;
   }
 
-  async verifyToken(ctx: ServiceContext, token: string): Promise<{
+  /**
+   * Verify bearer token. Returns integration if valid + active, null otherwise.
+   * Constant-time comparison via timingSafeEqual on SHA-256 hashes.
+   * Updates lastSeen when the token is for these routes: a SPIRE token works only on the SPIRE routes.
+   */
+  async verifyToken(ctx: ServiceContext, token: string, routes: 'spire' | 'other' = 'other'): Promise<{
     id: string;
     name: string;
     caId: string;
@@ -287,10 +296,12 @@ export class IntegrationService {
       if (stored.length !== incoming.length) continue;
       if (timingSafeEqual(stored, incoming)) {
         // Persist usage metadata before returning the verified identity.
-        await ctx.db
-          .update(integrations)
-          .set({ lastSeen: new Date() })
-          .where(eq(integrations.id, c.id));
+        if ((c.kind === 'spire') === (routes === 'spire')) {
+          await ctx.db
+            .update(integrations)
+            .set({ lastSeen: new Date() })
+            .where(eq(integrations.id, c.id));
+        }
         return { id: c.id, name: c.name, caId: c.caId, kind: c.kind };
       }
     }

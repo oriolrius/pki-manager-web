@@ -199,10 +199,12 @@ P=${DEMO_FOLDER}
 AGENT=${SPIRE_AGENT_IMAGE}
 TUNNEL=${GHOSTUNNEL_IMAGE}
 PSQL=${POSTGRES_IMAGE}
-[ -f .env ] || echo "DEMO_PORT=$(printenv DEMO_PORT || echo 18080)" > .env
-. ./.env
 BAD=0
 die() { echo "demo: $*" >&2; exit 1; }
+if [ -f .env ]; then DEMO_PORT=$(sed -n 's/^DEMO_PORT=//p' .env); else DEMO_PORT=$(printenv DEMO_PORT || echo 18080); fi
+case "$DEMO_PORT" in ''|0*|*[!0-9]*|??????*) die "DEMO_PORT must be a number from 1 to 65535";; esac
+[ "$DEMO_PORT" -le 65535 ] || die "DEMO_PORT must be a number from 1 to 65535"
+[ -f .env ] || echo "DEMO_PORT=$DEMO_PORT" > .env
 server() { docker compose exec -T spire-server /opt/spire/bin/spire-server "$@"; }
 
 up() {

@@ -20,7 +20,9 @@ say() { echo "pki-manager: $*"; }
 call() { # curl with the CA and the name of a test on one computer
   [ -z "$CA" ] || set -- --cacert "$CA" "$@"
   case "$URL" in
-    http://host.docker.internal:*|https://host.docker.internal:*) set -- --resolve "host.docker.internal:$(echo "$URL" | sed 's/.*://'):127.0.0.1" "$@";;
+    http*://host.docker.internal:*) set -- --resolve "host.docker.internal:$(echo "$URL" | sed 's|^[a-z]*://[^:]*:\([0-9]*\).*|\1|'):127.0.0.1" "$@";;
+    http://host.docker.internal*) set -- --resolve "host.docker.internal:80:127.0.0.1" "$@";;
+    https://host.docker.internal*) set -- --resolve "host.docker.internal:443:127.0.0.1" "$@";;
   esac
   curl -sS --max-time 60 "$@"
 }
@@ -34,7 +36,7 @@ main() {
   KIND=$1; URL=$2; CODE=$3; CA=
   [ $# -lt 4 ] || CA=$4
   case "$KIND" in server|demo) ;; *) die "the first word must be server or demo";; esac
-  case "$URL" in https://*|http://host.docker.internal:*) ;; *) die "the address must start with https://";; esac
+  case "$URL" in https://*|http://host.docker.internal|http://host.docker.internal[:/]*) ;; *) die "the address must start with https://";; esac
   [ -z "$CA" ] || [ -r "$CA" ] || die "cannot read the CA file $CA"
 
   for tool in curl tar docker; do command -v "$tool" >/dev/null 2>&1 || die "$tool is not installed"; done
@@ -46,6 +48,8 @@ main() {
     [ -z "$(docker ps -aq --filter label=com.docker.compose.project=pki-manager-demo)" ] || die "a demo is on this machine already. Remove it first: demo.sh remove, in its folder"
     [ ! -e "$BASE/pki-manager-demo" ] || die "$BASE/pki-manager-demo exists already. Look at it, and remove it first"
     PORT=$(printenv DEMO_PORT || echo 18080)
+    case "$PORT" in ''|0*|*[!0-9]*|??????*) die "DEMO_PORT must be a number from 1 to 65535";; esac
+    [ "$PORT" -le 65535 ] || die "DEMO_PORT must be a number from 1 to 65535"
     port_is_free "$PORT" || die "port $PORT is in use. Set another one: DEMO_PORT=18090"
   elif ! port_is_free 8081; then
     # Our own server is there when the token changes. Any other program is a problem.

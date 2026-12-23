@@ -15,7 +15,8 @@ import { isKmsAvailable } from '../../test/kms-helper.js';
 import {
   MICROSOFT_EXTENSION_REQUEST, PKCS9_EXTENSION_REQUEST, basicConstraints, caKeyUsage, generalName, otherName, rawCsr, san, subject,
 } from '../../test/raw-csr.js';
-import { tlv } from '../../crypto/der.js';
+import { TAG, octetString, oid, seq, set, tlv } from '../../crypto/der.js';
+import { encodeExtension } from '../../crypto/x509-extensions.js';
 import { externalRoutes } from './external.routes.js';
 
 const SPIFFE = 'spiffe://policy.test/ns/admin/sa/root';
@@ -23,6 +24,8 @@ const CN = '2.5.4.3';
 const eku = (hex: string) => ({ oid: '2.5.29.37', critical: false, value: Buffer.from(hex, 'hex') });
 const CLIENT_AUTH = '300a06082b06010505070302';
 const dns = san(generalName(2, 'app.policy.test'));
+/** The same OID with a 0x80 byte before its last group: a wrong encoding that some readers accept. */
+const longOid = (dotted: string) => { const v = oid(dotted).subarray(2); return tlv(TAG.OID, v.subarray(0, -1), Buffer.from([0x80]), v.subarray(-1)); };
 const p9 = (...extensions: ReturnType<typeof san>[]) => ({ oid: PKCS9_EXTENSION_REQUEST, extensions });
 const ms = (...extensions: ReturnType<typeof san>[]) => ({ oid: MICROSOFT_EXTENSION_REQUEST, extensions });
 
@@ -81,6 +84,10 @@ describe('CSR policy over HTTP with the live key store', () => {
     ['a directoryName', () => rawCsr('a', [p9(san(tlv(0xa4, subject([CN, 'admin']))))])],
     ['the OCSP signing key usage', () => rawCsr('a', [p9(dns, eku('300a06082b06010505070309'))])],
     ['a key usage with 9 unused bits', () => rawCsr('a', [p9(dns, { oid: '2.5.29.15', critical: true, value: Buffer.from('03020980', 'hex') })])],
+    ['an extension request with no value next to a second one', () => rawCsr('a', [seq(oid(PKCS9_EXTENSION_REQUEST), set()), p9(dns)])],
+    ['an extension request with two values', () => rawCsr('a', [seq(oid(PKCS9_EXTENSION_REQUEST), set(seq(encodeExtension(eku(CLIENT_AUTH))), seq(encodeExtension(dns))))])],
+    ['an attribute OID with a leading zero group', () => rawCsr('a', [seq(longOid(PKCS9_EXTENSION_REQUEST), set(seq(encodeExtension(dns))))])],
+    ['an extension OID with a leading zero group', () => rawCsr('a', [seq(oid(PKCS9_EXTENSION_REQUEST), set(seq(seq(longOid('2.5.29.17'), octetString(dns.value)))))])],
     ['a key usage OID with a leading zero group', () => rawCsr('a', [p9(dns, eku('300b0609802b06010505070302'))])],
   ];
   it.each(refused)('refuses %s', async (_name, make) => {

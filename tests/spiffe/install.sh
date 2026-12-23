@@ -26,6 +26,7 @@ address() { jq -n --arg u "$URL" --rawfile ca "$CA" '{pkiUrl:$u,pkiTlsCaPem:$ca}
 
 echo "== Demo"
 NAME="$(trpc spiffe.createDemo "$(address)" | jq -er .result.data.name)"; CODE="$(code "$NAME")"
+check "a port that is not a number stops the script before it uses the code" bash -c "! curl -fsSL --cacert '$CA' --resolve 'host.docker.internal:$TLS_PORT:127.0.0.1' '$URL/api/v1/install/run.sh' | DEMO_PORT='1;id' sh -s -- demo '$URL' '$CODE' '$CA'"
 node -e "require('net').createServer().listen($DEMO_PORT,'127.0.0.1')" & BUSY=$!; sleep 1
 check "a busy port stops the script before it uses the code" bash -c "! curl -fsSL --cacert '$CA' --resolve 'host.docker.internal:$TLS_PORT:127.0.0.1' '$URL/api/v1/install/run.sh' | sh -s -- demo '$URL' '$CODE' '$CA'"
 kill "$BUSY"; wait "$BUSY" 2>/dev/null || true

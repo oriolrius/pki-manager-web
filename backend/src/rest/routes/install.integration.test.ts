@@ -4,7 +4,7 @@
  */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { desc, eq, sql } from 'drizzle-orm';
@@ -99,6 +99,25 @@ describe('install codes', () => {
     expect((await redeem(fourth.code)).status).toBe(409);
   });
 
+  it2('never give more than two tokens, or a token of a stopped domain, to requests at the same time', async () => {
+    const before = (await caller.spiffe.get({ name: DOMAIN })).tokens;
+    for (const t of before) await caller.spiffe.revokeToken({ name: DOMAIN, tokenId: t.id });
+    const kits = await Promise.allSettled(Array.from({ length: 5 }, () => caller.spiffe.renewKit({ name: DOMAIN })));
+    expect(kits.filter((k) => k.status === 'fulfilled')).toHaveLength(2);
+    const { tokens } = await caller.spiffe.get({ name: DOMAIN });
+    expect(tokens).toHaveLength(2);
+    await caller.spiffe.revokeToken({ name: DOMAIN, tokenId: tokens[0].id });
+
+    const name = `race-${DOMAIN}`;
+    await caller.spiffe.create({ name, serverAddress: 'a', pkiUrl: 'https://pki.example.com' });
+    const { code } = await caller.spiffe.createCode({ name });
+    const [used] = await Promise.all([redeem(code), caller.spiffe.renewKit({ name }).catch(() => undefined), caller.spiffe.setStatus({ name, status: 'archived' })]);
+    expect([200, 409]).toContain(used.status);
+    expect((await caller.spiffe.get({ name })).tokens).toHaveLength(0);
+    const [row] = await db.select().from(spiffeInstallCodes).where(eq(spiffeInstallCodes.codeHash, createHash('sha256').update(code).digest('hex')));
+    expect(row.usedAt !== null).toBe(used.status === 200);
+  });
+
   it2('keep the code when the domain has two tokens', async () => {
     const { code } = await newCode();
     const { id } = await caller.spiffe.get({ name: DOMAIN });
@@ -163,6 +182,29 @@ describe('scripts', () => {
     expect(run(INSTALL_SCRIPT, ['other', 'https://a', 'c']).out).toContain('server or demo');
     expect(run(INSTALL_SCRIPT, ['server', 'http://pki.example.com', 'c']).out).toContain('https://');
     expect(run(INSTALL_SCRIPT, ['server', 'https://a', 'c', '/no/such/file']).out).toContain('cannot read the CA file');
+  });
+
+  it('the demo refuses a port that is not a number, and runs nothing from it', () => {
+    const script = demo.find((f) => f.path === 'demo.sh')!.content;
+    for (const port of ['1;touch x', '$(id)', '0', '65536', '123456', 'a', '']) {
+      const dir = mkdtempSync(join(tmpdir(), 'pki-port-'));
+      writeFileSync(join(dir, 'demo.sh'), script);
+      const out = (env: Record<string, string>) => { try { return execFileSync('sh', [join(dir, 'demo.sh'), 'nothing'], { stdio: 'pipe', env: { ...process.env, ...env } }).toString(); } catch (e) { return (e as { stderr: Buffer }).stderr.toString(); } };
+      expect(out({ DEMO_PORT: port }), port).toContain('1 to 65535');
+      expect(existsSync(join(dir, '.env')), port).toBe(false);
+      writeFileSync(join(dir, '.env'), `DEMO_PORT=${port}\n`);
+      expect(out({}), port).toContain('1 to 65535');
+      expect(existsSync(join(dir, 'x')), port).toBe(false);
+    }
+  });
+
+  it('run.sh sends host.docker.internal to this machine, with the port of the address', () => {
+    const call = INSTALL_SCRIPT.slice(INSTALL_SCRIPT.indexOf('call() {'), INSTALL_SCRIPT.indexOf('port_is_free() {'));
+    const resolve = (url: string) => execFileSync('sh', ['-c', `curl() { echo "$@"; }\n${call}\nCA=; URL=$1; call x`, 'sh', url]).toString();
+    expect(resolve('https://host.docker.internal:8443')).toContain('host.docker.internal:8443:127.0.0.1');
+    expect(resolve('https://host.docker.internal:8443/base/1')).toContain('host.docker.internal:8443:127.0.0.1');
+    expect(resolve('https://host.docker.internal')).toContain('host.docker.internal:443:127.0.0.1');
+    expect(resolve('https://pki.example.com:8443')).not.toContain('--resolve');
   });
 
   it('the demo has no secret except the token file, and no text of the template stays', () => {
