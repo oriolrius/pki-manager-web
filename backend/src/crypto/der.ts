@@ -210,9 +210,10 @@ export function bitStringBytes(node: DerNode): Buffer {
   return node.value.subarray(1);
 }
 
+/** The body has no "-" (it is base64), so the search takes linear time. */
 export function pemToDer(pem: string, label: string | RegExp): Buffer {
   const re = typeof label === 'string'
-    ? new RegExp(`-----BEGIN ${label}-----([\\s\\S]+?)-----END ${label}-----`)
+    ? new RegExp(`-----BEGIN ${label}-----([^-]+)-----END ${label}-----`)
     : label;
   const m = re.exec(pem);
   if (!m) throw new DerError('PEM block not found');

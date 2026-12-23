@@ -8,7 +8,7 @@ import { TAG, child, parseDer, pemToDer, derToPem, type DerNode } from './der.js
 import { CSRProfileError, exactOid, parseCertificateDer, parseCsr } from './x509-builder.js';
 import { OID } from './x509-extensions.js';
 
-const CSR_PEM = /-----BEGIN (?:NEW )?CERTIFICATE REQUEST-----([\s\S]+?)-----END (?:NEW )?CERTIFICATE REQUEST-----/;
+const CSR_PEM = /-----BEGIN (?:NEW )?CERTIFICATE REQUEST-----([^-]+)-----END (?:NEW )?CERTIFICATE REQUEST-----/;
 
 /** Bits of the KeyUsage extension that only a CA uses. */
 const KEY_CERT_SIGN = 5;
