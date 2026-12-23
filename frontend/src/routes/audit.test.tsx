@@ -162,8 +162,8 @@ describe('Audit log page', () => {
     expect(next()).toEqual({ page: 2 });
   });
 
-  it('has no link to an object that was deleted', () => {
-    show([row({ operation: 'certificate.delete', entityType: 'certificate' }), row({ id: 'r2', operation: 'ca.delete', status: 'failure' })]);
+  it.each(['certificate.delete', 'certificate.bulkDelete'])('has no link to an object that was deleted (%s)', (operation) => {
+    show([row({ operation, entityType: 'certificate' }), row({ id: 'r2', operation: 'ca.delete', status: 'failure' })]);
     fireEvent.click(screen.getAllByRole('button', { name: 'Details' })[0]);
     expect(screen.queryByRole('link', { name: 'Open' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Details' }));
