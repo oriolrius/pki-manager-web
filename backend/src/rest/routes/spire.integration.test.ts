@@ -7,7 +7,7 @@ import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest }
 import { randomUUID, X509Certificate } from 'node:crypto';
 import { and, desc, eq } from 'drizzle-orm';
 import { db } from '../../db/client.js';
-import { auditLog, certificateAuthorities, certificates, spiffeIntermediates } from '../../db/schema.js';
+import { auditLog, certificateAuthorities, certificates, integrations, spiffeIntermediates } from '../../db/schema.js';
 import { getKMSService } from '../../kms/service.js';
 import { getIntegrationService } from '../../services/integration.service.js';
 import { getSpiffeService, checkPkiUrl } from '../../services/spiffe.service.js';
@@ -170,6 +170,25 @@ describe('SPIRE upstream routes', () => {
     }
     const [row] = await db.select().from(auditLog).where(and(eq(auditLog.operation, 'spiffe.intermediate.sign'), eq(auditLog.status, 'failure'))).orderBy(desc(auditLog.timestamp)).limit(1);
     expect(row.details).toContain(DOMAIN);
+  });
+  it2('show who did what: the first signature, a renewal, a change of a person and a refused token', async () => {
+    const list = async (p: { kind?: 'server' | 'people'; failures?: boolean; limit?: number } = {}) => (await caller.spiffe.activity({ name: DOMAIN, limit: 200, ...p })).items;
+    const signed = (await list({ kind: 'server' })).filter((a) => a.status === 'success');
+    expect(signed.at(-1)).toMatchObject({ operation: 'spiffe.intermediate.sign', renewal: false, actorType: 'integration', actorName: `SPIRE server of ${DOMAIN}`, ipAddress: '127.0.0.1' });
+    expect((await sign()).status).toBe(200);
+    expect((await list())[0]).toMatchObject({ operation: 'spiffe.intermediate.sign', renewal: true, status: 'success' });
+    expect((await caller.spiffe.get({ name: DOMAIN })).intermediates.map((i) => i.renewal).slice(-2)).toEqual([true, false]);
+    expect((await list({ kind: 'people' })).every((a) => a.operation !== 'spiffe.intermediate.sign')).toBe(true);
+    expect((await list({ failures: true })).every((a) => a.status === 'failure')).toBe(true);
+    expect(await caller.spiffe.activity({ name: DOMAIN, limit: 1 })).toMatchObject({ hasMore: true, items: [{}] });
+
+    // A revoked token still tells whose it was, and it opens nothing.
+    const extra = await caller.spiffe.renewKit({ name: DOMAIN });
+    const [{ id }] = await db.select().from(integrations).where(eq(integrations.tokenPrefix, extra.token.slice(0, 12)));
+    await caller.spiffe.revokeToken({ name: DOMAIN, tokenId: id });
+    expect((await sign(undefined, undefined, {}, extra.token)).status).toBe(403);
+    expect((await list({ failures: true }))[0]).toMatchObject({ operation: 'external.reject', actorName: `SPIRE server of ${DOMAIN}`, error: 'the token is revoked or not for a SPIRE server' });
+    expect(JSON.stringify(await list())).not.toContain(extra.token);
   });
   it2('refuse an unknown token and a token of another kind', async () => {
     const { token: generic } = await getIntegrationService().register(ctx, { name: 'g', caId: generalId, kind: 'generic' });

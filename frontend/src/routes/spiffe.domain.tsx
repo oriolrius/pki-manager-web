@@ -1,6 +1,8 @@
 import { createFileRoute, Link } from '@tanstack/react-router';
 import { Download } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
+import { Card, Table } from '@/components/spiffe/Card';
+import { DomainActivity } from '@/components/spiffe/DomainActivity';
 import { HealthPill } from '@/components/spiffe/HealthPill';
 import { InstallPanel, type InstallCode } from '@/components/spiffe/InstallPanel';
 import { SpiffeLocked } from '@/components/spiffe/SpiffeLocked';
@@ -16,40 +18,8 @@ export const Route = createFileRoute('/spiffe/domain')({
   validateSearch: (search: Record<string, unknown>): { domain: string } => ({ domain: typeof search.domain === 'string' ? search.domain : '' }),
 });
 
-const OPERATION: Record<string, string> = {
-  'spiffe.domain.create': 'Domain created',
-  'spiffe.domain.stop': 'Signing stopped',
-  'spiffe.domain.resume': 'Signing started again',
-  'spiffe.domain.archive': 'Domain archived',
-  'spiffe.token.create': 'Files downloaded, with a new token',
-  'spiffe.token.revoke': 'Token revoked',
-  'spiffe.intermediate.sign': 'Intermediate signed',
-  'spiffe.code.create': 'New install command',
-  'spiffe.code.use': 'Install command used',
-};
 const BUTTON = 'inline-flex min-h-9 items-center gap-2 rounded-md border px-3 py-1.5 text-sm font-medium hover:bg-muted disabled:opacity-50';
 const DANGER = `${BUTTON} border-destructive/50 text-destructive hover:bg-destructive/10`;
-
-function Card({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
-  return (
-    <section aria-label={title} className="rounded-lg border bg-card">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3"><h3 className="font-semibold">{title}</h3>{action}</div>
-      <div className="p-4 text-sm">{children}</div>
-    </section>
-  );
-}
-
-function Table({ head, rows, empty }: { head: string[]; rows: { key: string; cells: ReactNode[] }[]; empty: string }) {
-  if (rows.length === 0) return <p className="text-muted-foreground">{empty}</p>;
-  return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-left">
-        <thead className="text-xs text-muted-foreground"><tr>{head.map((h, i) => <th key={i} className="pb-2 pr-4 font-medium">{h}</th>)}</tr></thead>
-        <tbody className="divide-y">{rows.map((r) => <tr key={r.key}>{r.cells.map((c, i) => <td key={i} className="py-2 pr-4 align-top">{c}</td>)}</tr>)}</tbody>
-      </table>
-    </div>
-  );
-}
 
 function DomainPage() {
   const { domain: name } = Route.useSearch();
@@ -144,8 +114,8 @@ function DomainPage() {
       </Card>
 
       <Card title="Signing history">
-        <Table empty="PKI Manager has not signed an intermediate for this domain." head={['Signed', 'Valid until', 'Serial number', 'From']}
-          rows={d.intermediates.map((i) => ({ key: i.id, cells: [dateTime(i.createdAt), dateTime(i.notAfter), <span className="break-all font-mono text-xs">{i.serialNumber}</span>, i.ipAddress ?? '—'] }))} />
+        <Table empty="PKI Manager has not signed an intermediate for this domain." head={['Signed', 'Reason', 'Valid until', 'Serial number', 'From']}
+          rows={d.intermediates.map((i) => ({ key: i.id, cells: [dateTime(i.createdAt), i.renewal ? 'Renewal' : 'First signature', dateTime(i.notAfter), <span className="break-all font-mono text-xs">{i.serialNumber}</span>, i.ipAddress ?? '—'] }))} />
       </Card>
 
       <Card title="Tokens of the identity server" action={isActive && !d.demo && (
@@ -156,10 +126,7 @@ function DomainPage() {
             <button type="button" disabled={locked} className="text-xs text-destructive hover:underline disabled:opacity-50" onClick={() => void revoke(t.id, t.tokenPrefix)}>Revoke</button>] }))} />
       </Card>
 
-      <Card title="Activity">
-        <Table empty="No activity." head={['Time', 'What', 'Result']}
-          rows={d.activity.map((a) => ({ key: a.id, cells: [dateTime(a.at), OPERATION[a.operation] ?? a.operation, a.status === 'success' ? 'OK' : <span className="text-destructive">Failed. {a.error}</span>] }))} />
-      </Card>
+      <DomainActivity domain={d.name} domainId={d.id} />
 
       {d.status !== 'archived' && !d.demo && (
         <Card title="Danger zone">

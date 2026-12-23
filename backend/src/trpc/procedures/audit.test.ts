@@ -1,5 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
+import { randomUUID } from 'node:crypto';
 import { db } from '../../db/client.js';
+import { auditLog } from '../../db/schema.js';
 import { appRouter } from '../router.js';
 import { createContext } from '../context.js';
 import { createAuditLog } from '../../lib/audit.js';
@@ -114,6 +116,29 @@ describe('Audit Router', () => {
       expect(result.items.every(item =>
         item.operation === 'ca.create' && item.status === 'success'
       )).toBe(true);
+    });
+
+    it('filters by area, by a part of the name of the caller and without internal rows', async () => {
+      const actor = { type: 'user' as const, id: 'u1', name: '100%_Alex' };
+      await createAuditLog({ db, operation: 'ssh.ca.create', entityType: 'ssh_ca', entityId: 's1', status: 'success', actor });
+      await db.insert(auditLog).values({ id: randomUUID(), operation: 'kms.sign', entityType: 'ca', status: 'success', details: 'not json' });
+
+      const ssh = await caller.audit.list({ area: 'ssh' });
+      expect(ssh.items.length).toBeGreaterThan(0);
+      expect(ssh.items.every((i) => i.operation.startsWith('ssh.'))).toBe(true);
+      expect((await caller.audit.list({ actor: '%_al' })).items[0]).toMatchObject({ actorName: '100%_Alex' });
+      expect((await caller.audit.list({ actor: 'Al%x' })).items).toHaveLength(0); // no wildcards from the user
+      expect((await caller.audit.list({ area: 'keys' })).items[0].details).toEqual({ text: 'not json' });
+
+      const visible = await caller.audit.list({ includeInternal: false });
+      expect(visible.items.some((i) => i.operation === 'audit.list' || i.operation.startsWith('kms.'))).toBe(false);
+    });
+
+    it('keeps the order of the rows of one second, also over two pages', async () => {
+      const timestamp = new Date('2020-01-01T00:00:00Z');
+      for (const n of [1, 2, 3, 4]) await db.insert(auditLog).values({ id: randomUUID(), timestamp, operation: 'order.test', entityType: 'system', entityId: String(n) });
+      const page = async (offset: number) => (await caller.audit.list({ operation: 'order.test', limit: 2, offset })).items.map((i) => i.entityId);
+      expect([...await page(0), ...await page(2)]).toEqual(['4', '3', '2', '1']);
     });
 
     it('should support pagination', async () => {

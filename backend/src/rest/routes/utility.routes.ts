@@ -4,6 +4,7 @@ import { db } from '../../db/client.js';
 import { certificateAuthorities, certificates, auditLog } from '../../db/schema.js';
 import { eq, and, gte, lte, like, or, sql, desc, asc } from 'drizzle-orm';
 import { createAuditLog } from '../../lib/audit.js';
+import { AUDIT_AREA_NAMES, AUDIT_STATUSES, listAuditLog, type AuditQuery } from '../../services/audit.service.js';
 import { createHash } from 'crypto';
 import { logger } from '../../lib/logger.js';
 
@@ -22,17 +23,6 @@ interface DomainsQuery {
 
 interface ExpiringQuery {
   limit?: number;
-}
-
-interface AuditQuery {
-  operation?: string;
-  entityType?: string;
-  entityId?: string;
-  status?: 'success' | 'failure';
-  startDate?: number;
-  endDate?: number;
-  limit?: number;
-  offset?: number;
 }
 
 interface ReportBody {
@@ -814,9 +804,25 @@ export async function utilityRoutes(fastify: FastifyInstance): Promise<void> {
             type: 'string',
             description: 'Filter by specific entity ID',
           },
+          area: {
+            type: 'string',
+            enum: AUDIT_AREA_NAMES,
+            description: 'Filter by an area of the product: all its operations',
+          },
+          actor: {
+            type: 'string',
+            minLength: 1,
+            maxLength: 200,
+            description: 'Filter by a part of the name of the caller',
+          },
+          includeInternal: {
+            type: 'boolean',
+            default: true,
+            description: 'false: without the reads of this log (audit.list) and the steps of the key store (kms.*)',
+          },
           status: {
             type: 'string',
-            enum: ['success', 'failure'],
+            enum: AUDIT_STATUSES,
             description: 'Filter by status',
           },
           startDate: {
@@ -857,7 +863,7 @@ export async function utilityRoutes(fastify: FastifyInstance): Promise<void> {
                   entityType: { type: 'string' },
                   entityId: { type: 'string', nullable: true },
                   ipAddress: { type: 'string', nullable: true },
-                  status: { type: 'string', enum: ['success', 'failure'] },
+                  status: { type: 'string', enum: AUDIT_STATUSES },
                   details: { type: 'object', nullable: true, additionalProperties: true },
                   actorType: { type: 'string', nullable: true, enum: ['user', 'integration', 'ssh_token', 'anonymous', null], description: 'Kind of caller that did the action; null for rows written before actors were recorded' },
                   actorId: { type: 'string', nullable: true, description: 'OIDC subject, integration id or SSH fleet token id' },
@@ -881,93 +887,9 @@ export async function utilityRoutes(fastify: FastifyInstance): Promise<void> {
       },
     },
   }, async (request, reply) => {
-    const { operation, entityType, entityId, status, startDate, endDate, limit = 100, offset = 0 } = request.query;
-
     try {
-      // Build WHERE conditions
-      const conditions: SQL[] = [];
-
-      if (operation) {
-        conditions.push(eq(auditLog.operation, operation));
-      }
-
-      if (entityType) {
-        conditions.push(eq(auditLog.entityType, entityType));
-      }
-
-      if (entityId) {
-        conditions.push(eq(auditLog.entityId, entityId));
-      }
-
-      if (status) {
-        conditions.push(eq(auditLog.status, status));
-      }
-
-      if (startDate) {
-        conditions.push(gte(auditLog.timestamp, new Date(startDate * 1000)));
-      }
-
-      if (endDate) {
-        conditions.push(lte(auditLog.timestamp, new Date(endDate * 1000)));
-      }
-
-      const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
-
-      // Get total count
-      const countResult = await db
-        .select({ count: sql<number>`count(*)` })
-        .from(auditLog)
-        .where(whereClause);
-      const totalCount = Number(countResult[0]?.count || 0);
-
-      // Query audit logs with pagination (most recent first)
-      const logs = await db
-        .select()
-        .from(auditLog)
-        .where(whereClause)
-        .orderBy(desc(auditLog.timestamp))
-        .limit(limit)
-        .offset(offset);
-
-      // Parse details JSON for each log entry
-      const formattedLogs = logs.map((log) => ({
-        id: log.id,
-        timestamp: log.timestamp.toISOString(),
-        operation: log.operation,
-        entityType: log.entityType,
-        entityId: log.entityId,
-        ipAddress: log.ipAddress,
-        status: log.status,
-        details: log.details ? JSON.parse(log.details) : null,
-        actorType: log.actorType,
-        actorId: log.actorId,
-        actorName: log.actorName,
-      }));
-
-      // Create audit log entry for this query (non-blocking)
-      createAuditLog({
-        db,
-        operation: 'audit.list',
-        entityType: 'audit',
-        status: 'success',
-        details: {
-          filters: { operation, entityType, entityId, status, startDate, endDate },
-          resultCount: formattedLogs.length,
-        },
-        ipAddress: request.ip,
-      }).catch(() => {
-        // Ignore audit log errors to prevent recursion
-      });
-
-      return {
-        items: formattedLogs,
-        totalCount,
-        pagination: {
-          limit,
-          offset,
-          hasMore: offset + formattedLogs.length < totalCount,
-        },
-      };
+      const { items, totalCount, limit, offset } = await listAuditLog(db, request.query, request.ip);
+      return { items, totalCount, pagination: { limit, offset, hasMore: offset + items.length < totalCount } };
     } catch (error) {
       logger.error({ error }, 'Audit log query failed');
       return sendError(reply, 500, 'AUDIT_ERROR', 'Failed to query audit logs');

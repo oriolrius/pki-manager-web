@@ -146,6 +146,28 @@ the server accepts two methods for a host:
 | Expired | The intermediate ended. No program has a valid identity | Start the server, or give it a new token |
 | Signing stopped | A person stopped the signing | **Start signing again** |
 
+### See what happened
+
+| Question | Where |
+|---|---|
+| Who created the domain, changed a token or stopped the signing? | **Activity** on the page of the domain, filter **People** |
+| When did the identity server ask for an intermediate, and why was a request refused? | **Activity**, filter **Identity server**. It separates the first signature from the renewals |
+| The same for all the domains, the certificates and SSH | **Operations**, **Audit log** |
+| Which hosts joined, which programs were registered, and which identities SPIRE gave | The log of the SPIRE server, not PKI Manager |
+
+There is no approval step: a valid token of an active domain is sufficient for a signature.
+
+The configuration that PKI Manager makes turns on the audit log of the SPIRE server. This command
+shows it:
+
+```bash
+docker compose logs --no-log-prefix spire-server | grep type=audit
+```
+
+Each line has the time, the method (for example `BatchCreateEntry`), the caller and the result. The
+log does not include the regular synchronization of the agents. Docker keeps it until you remove the
+container, so send it to your own log system if you need a history.
+
 **When PKI Manager or OpenBao is off**, SPIRE continues to give identities. It has 3 days or more to
 renew. The page and the dashboard show the date when the identities stop.
 

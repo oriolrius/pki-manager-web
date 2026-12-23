@@ -259,6 +259,13 @@ export class IntegrationService {
    * Constant-time comparison via timingSafeEqual on SHA-256 hashes.
    * Updates lastSeen on success.
    */
+  /** The integration of a token that was refused, also when it is revoked. For the audit log only: it gives no access. */
+  async identifyToken(ctx: ServiceContext, token: string): Promise<{ id: string; name: string } | null> {
+    if (!token.startsWith(TOKEN_PREFIX)) return null;
+    const [row] = await ctx.db.select({ id: integrations.id, name: integrations.name }).from(integrations).where(eq(integrations.tokenHash, hashToken(token))).limit(1);
+    return row ?? null;
+  }
+
   async verifyToken(ctx: ServiceContext, token: string): Promise<{
     id: string;
     name: string;

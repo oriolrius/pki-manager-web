@@ -35,6 +35,11 @@ check "the intermediate is CA:TRUE, pathlen:0" grep -q "CA:TRUE, pathlen:0" "$W/
 check "the intermediate has the one name spiffe://$DOMAIN" bash -c "[ \"\$(openssl x509 -in '$W/c2.crt' -noout -ext subjectAltName | tail -1 | tr -d ' ')\" = 'URI:spiffe://$DOMAIN' ]"
 check "the root in the SPIRE bundle is the root of PKI Manager" bash -c "[ \"\$(docker compose --project-directory '$W/kit' exec -T spire-server /opt/spire/bin/spire-server bundle show | openssl x509 -noout -fingerprint -sha256)\" = \"\$(openssl x509 -in '$W/root.crt' -noout -fingerprint -sha256)\" ]"
 
+echo "== Audit"
+kit exec -T spire-server /opt/spire/bin/spire-server entry create -parentID "spiffe://$DOMAIN/host" -spiffeID "spiffe://$DOMAIN/audited" -selector unix:uid:1 >/dev/null
+check "the SPIRE log has an audit line for a new entry" bash -c "docker compose --project-directory '$W/kit' logs --no-color spire-server | grep 'type=audit' | grep -q 'method=BatchCreateEntry'"
+check "PKI Manager shows the first signature, with the token that asked" bash -c "curl -sS -G '$API/trpc/spiffe.activity' --data-urlencode 'input={\"name\":\"$DOMAIN\",\"kind\":\"server\"}' | jq -e '.result.data.items[-1] | .renewal == false and .status == \"success\" and .actorName == \"SPIRE server of $DOMAIN\" and .ipAddress != null'"
+
 echo "== Restart, outage and stop"
 kit restart spire-server >/dev/null 2>&1; kit up -d --wait --wait-timeout 60 >/dev/null 2>&1
 check "a restart does not need a new intermediate" bash -c "[ \"\$(curl -sS -G '$API/trpc/spiffe.get' --data-urlencode 'input={\"name\":\"$DOMAIN\"}' | jq '.result.data.intermediates|length')\" = 1 ]"

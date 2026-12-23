@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
   list: [] as unknown[], domain: undefined as unknown, error: null as unknown, changesAllowed: true,
-  create: vi.fn(), createCode: vi.fn(), createDemo: vi.fn(), removeDemo: vi.fn(), renewKit: vi.fn(), revokeToken: vi.fn(), setStatus: vi.fn(), confirm: vi.fn(), toastError: vi.fn(), saveBlob: vi.fn(),
+  activity: vi.fn(), create: vi.fn(), createCode: vi.fn(), createDemo: vi.fn(), removeDemo: vi.fn(), renewKit: vi.fn(), revokeToken: vi.fn(), setStatus: vi.fn(), confirm: vi.fn(), toastError: vi.fn(), saveBlob: vi.fn(),
   created: undefined as unknown as (data: unknown) => Promise<void>, demoCreated: undefined as unknown as (data: unknown) => Promise<void>,
 }));
 vi.mock('@tanstack/react-router', () => ({
@@ -24,6 +24,7 @@ vi.mock('@/lib/trpc', () => {
       list: { useQuery: () => ({ data: h.list }) },
       get: { useQuery: () => ({ data: h.domain, error: h.error, isError: Boolean(h.error) }) },
       create: { useMutation: (o: { onSuccess: (data: unknown) => Promise<void> }) => { h.created = o.onSuccess; return { mutate: h.create }; } },
+      activity: { useQuery: h.activity },
       createDemo: { useMutation: (o: { onSuccess: (data: unknown) => Promise<void> }) => { h.demoCreated = o.onSuccess; return { mutate: h.createDemo }; } },
       removeDemo: { useMutation: () => ({ mutate: h.removeDemo }) },
       createCode: { useMutation: (o?: { onSuccess: (data: unknown) => void }) => ({ mutateAsync: h.createCode, mutate: async (input: unknown) => o!.onSuccess(await h.createCode(input)) }) },
@@ -61,6 +62,7 @@ const domain = (over: object = {}) => ({
 beforeEach(() => {
   vi.clearAllMocks();
   Object.assign(h, { list: [], domain: undefined, error: null, changesAllowed: true });
+  h.activity.mockReturnValue({ data: { items: [], hasMore: false }, isError: false });
   h.createCode.mockResolvedValue(code);
   h.renewKit.mockResolvedValue({ files, archive: btoa('TAR') });
 });

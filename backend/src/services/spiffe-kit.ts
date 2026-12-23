@@ -34,6 +34,9 @@ export function serverFiles(i: ServerKitInput): KitFile[] {
   trust_domain = "${i.trustDomain}"
   data_dir = "/var/lib/spire/server"
   log_level = "INFO"
+  # One log line with type=audit for each request to this server: agents, entries and identities.
+  audit_log_enabled = true
+  audit_log_exclude_agent_sync = true
   ca_key_type = "ec-p256"
   ca_ttl = "168h"
   default_x509_svid_ttl = "1h"

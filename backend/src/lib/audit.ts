@@ -67,7 +67,18 @@ export type AuditOperation =
   // SSH Zones (decision-017)
   | 'ssh.zone.create'
   | 'ssh.zone.update'
-  | 'ssh.zone.archive';
+  | 'ssh.zone.archive'
+  // Workload domains (decision-020)
+  | 'spiffe.domain.create'
+  | 'spiffe.domain.stop'
+  | 'spiffe.domain.resume'
+  | 'spiffe.domain.archive'
+  | 'spiffe.token.create'
+  | 'spiffe.token.revoke'
+  | 'spiffe.code.create'
+  | 'spiffe.code.use'
+  | 'spiffe.demo.remove'
+  | 'spiffe.intermediate.sign';
 
 export type AuditEntityType =
   | 'ca'
@@ -84,7 +95,8 @@ export type AuditEntityType =
   | 'ssh_krl'
   | 'ssh_host_krl'
   | 'ssh_token'
-  | 'zone';
+  | 'zone'
+  | 'spiffe_domain';
 
 export interface AuditLogOptions {
   db: Pick<typeof database, 'insert'>;

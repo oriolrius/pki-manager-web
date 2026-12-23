@@ -8,7 +8,7 @@ import { randomUUID } from 'node:crypto';
 import { db } from '../../db/client.js';
 import { auditLog } from '../../db/schema.js';
 import { keyStoreErrorResponse } from '../../keystore/errors.js';
-import { integrationActor, setAuditActor } from '../../lib/audit-actor.js';
+import { getAuditActor, integrationActor, setAuditActor } from '../../lib/audit-actor.js';
 import { logger } from '../../lib/logger.js';
 import { getIntegrationService } from '../../services/integration.service.js';
 import { getSpiffeService, SpiffeError, type SpiffeErrorCode } from '../../services/spiffe.service.js';
@@ -32,10 +32,14 @@ export function ttlSeconds(value: unknown): number | undefined {
 
 export async function spireRoutes(fastify: FastifyInstance) {
   const budget = new RejectionAuditBudget();
-  const auditReject = (req: FastifyRequest, statusCode: number, integrationId = req.integration?.id) => db.insert(auditLog).values({
-    id: randomUUID(), operation: 'external.reject', entityType: 'integration', entityId: integrationId ?? null, status: 'failure', ipAddress: req.ip,
-    details: JSON.stringify({ route: req.routeOptions.url, statusCode, code: statusCode === 403 ? 'FORBIDDEN' : 'BAD_REQUEST' }),
-  }).then(() => undefined, (error) => logger.error({ error }, 'Failed to write the audit row of a refused SPIRE request'));
+  const auditReject = (req: FastifyRequest, statusCode: number, error: string, integrationId = req.integration?.id) => {
+    const actor = getAuditActor();
+    return db.insert(auditLog).values({
+      id: randomUUID(), operation: 'external.reject', entityType: 'integration', entityId: integrationId ?? null, status: 'failure', ipAddress: req.ip,
+      actorType: actor?.type, actorId: actor?.id, actorName: actor?.name,
+      details: JSON.stringify({ route: req.routeOptions.url, statusCode, code: statusCode === 403 ? 'FORBIDDEN' : 'BAD_REQUEST', error }),
+    }).then(() => undefined, (e) => logger.error({ error: e }, 'Failed to write the audit row of a refused SPIRE request'));
+  };
   // The plugin sends JSON with no Content-Type. Nothing else than JSON is read here.
   fastify.removeAllContentTypeParsers();
   fastify.addContentTypeParser('*', { parseAs: 'string', bodyLimit: 16_384 }, (_req, body, done) => {
@@ -45,7 +49,7 @@ export async function spireRoutes(fastify: FastifyInstance) {
     const keyStore = keyStoreErrorResponse(error);
     const status = error instanceof SpiffeError ? STATUS[error.code] : keyStore?.status ?? (error.statusCode && error.statusCode < 500 ? error.statusCode : 500);
     // The service writes the audit row of every request that reaches it.
-    if (req.integration && !(error instanceof SpiffeError) && status < 500) void auditReject(req, status);
+    if (req.integration && !(error instanceof SpiffeError) && status < 500) void auditReject(req, status, error.message);
     if (status === 500) logger.error({ error, requestId: req.id }, 'SPIRE upstream request failed');
     const text = status === 500 ? 'internal error in PKI Manager' : keyStore?.message ?? error.message;
     return reply.code(status).send({ errors: [`PKI Manager: ${text}`] });
@@ -54,7 +58,11 @@ export async function spireRoutes(fastify: FastifyInstance) {
     const header = req.headers['x-vault-token'];
     const integration = await getIntegrationService().verifyToken({ db, ipAddress: req.ip }, typeof header === 'string' ? header : '');
     if (!integration || integration.kind !== 'spire') {
-      if (budget.allow(req.ip)) await auditReject(req, 403, integration?.id);
+      if (budget.allow(req.ip)) {
+        const known = await getIntegrationService().identifyToken({ db, ipAddress: req.ip }, typeof header === 'string' ? header : '');
+        if (known) setAuditActor(integrationActor(known));
+        await auditReject(req, 403, known ? 'the token is revoked or not for a SPIRE server' : 'the token is unknown', known?.id);
+      }
       return reply.code(403).send({ errors: ['PKI Manager: the token is unknown, revoked, or not for a SPIRE server'] });
     }
     req.integration = integration;

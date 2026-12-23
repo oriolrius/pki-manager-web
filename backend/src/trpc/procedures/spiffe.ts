@@ -2,7 +2,7 @@ import { TRPCError } from '@trpc/server';
 import { z } from 'zod';
 import { router, protectedProcedure, spiffeAdminProcedure, spiffeChangesAllowed } from '../init.js';
 import type { Context } from '../context.js';
-import { getSpiffeService, SpiffeError, type SpiffeErrorCode } from '../../services/spiffe.service.js';
+import { ACTIVITY_KINDS, getSpiffeService, SpiffeError, type SpiffeErrorCode } from '../../services/spiffe.service.js';
 
 const CODE: Record<SpiffeErrorCode, TRPCError['code']> = {
   NOT_FOUND: 'NOT_FOUND', CONFLICT: 'CONFLICT', INVALID: 'BAD_REQUEST', STOPPED: 'CONFLICT', FORBIDDEN: 'FORBIDDEN', RATE_LIMITED: 'TOO_MANY_REQUESTS',
@@ -24,6 +24,8 @@ export const spiffeRouter = router({
   policy: protectedProcedure.query(() => ({ changesAllowed: spiffeChangesAllowed() })),
   list: protectedProcedure.query(({ ctx }) => getSpiffeService().list(svc(ctx))),
   get: protectedProcedure.input(z.object({ name })).query(({ ctx, input }) => run(() => getSpiffeService().get(svc(ctx), input.name))),
+  activity: protectedProcedure.input(z.object({ name, kind: z.enum(ACTIVITY_KINDS).optional(), failures: z.boolean().optional(), limit: z.number().int().min(1).max(200).default(20) }))
+    .query(({ ctx, input }) => run(() => getSpiffeService().activity(svc(ctx), input))),
   create: spiffeAdminProcedure
     .input(address.extend({ name, serverAddress: z.string().min(1).max(253) }))
     .mutation(({ ctx, input }) => run(() => getSpiffeService().create(svc(ctx), { ...input, createdBy: sub(ctx) }))),

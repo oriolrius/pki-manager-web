@@ -3,7 +3,8 @@
  * intermediate CA of its SPIRE server. SPIRE issues the identities.
  */
 import { createHash, randomBytes, randomUUID, X509Certificate } from 'node:crypto';
-import { and, desc, eq, gt, gte, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, gte, inArray, isNull, ne, or, sql } from 'drizzle-orm';
+import { createAuditLog, type AuditOperation } from '../lib/audit.js';
 import { auditLog, certificateAuthorities, integrations, spiffeInstallCodes, spiffeIntermediates, spiffeTrustDomains, type SpiffeTrustDomain } from '../db/schema.js';
 import { parseDer, pemToDer } from '../crypto/der.js';
 import { parseCsr } from '../crypto/x509-builder.js';
@@ -79,12 +80,16 @@ function checkTlsCa(text: string | undefined): string | undefined {
   try { return blocks.map((b) => new X509Certificate(b).toString().trim()).join('\n'); } catch { throw new SpiffeError('INVALID', 'The TLS CA is not a certificate'); }
 }
 
+export const ACTIVITY_KINDS = ['server', 'people'] as const;
+export type ActivityKind = (typeof ACTIVITY_KINDS)[number];
+
 export class SpiffeService {
-  private async audit(ctx: ServiceContext, operation: string, entityId: string | null, status: 'success' | 'failure', details: Record<string, unknown>): Promise<void> {
-    await ctx.db.insert(auditLog).values({ id: randomUUID(), operation, entityType: 'spiffe_domain', entityId, status, ipAddress: ctx.ipAddress, details: JSON.stringify(details) });
+  private async audit(ctx: ServiceContext, operation: AuditOperation, entityId: string | null, status: 'success' | 'failure', details: Record<string, unknown>): Promise<void> {
+    await createAuditLog({ db: ctx.db, operation, entityType: 'spiffe_domain', entityId: entityId ?? undefined, status, ipAddress: ctx.ipAddress ?? undefined, details });
   }
 
-  private async audited<T>(ctx: ServiceContext, operation: string, entityId: string | null, details: Record<string, unknown>, fn: () => Promise<T>): Promise<T> {
+  /** `fn` can add to `details` what it learns. */
+  private async audited<T>(ctx: ServiceContext, operation: AuditOperation, entityId: string | null, details: Record<string, unknown>, fn: () => Promise<T>): Promise<T> {
     try {
       const result = await fn();
       await this.audit(ctx, operation, entityId, 'success', details);
@@ -187,8 +192,8 @@ export class SpiffeService {
     const [summary, tokens, rows, activity, rootPem, [code]] = await Promise.all([
       this.summary(ctx, d),
       this.activeTokens(ctx, d.caId),
-      ctx.db.select().from(spiffeIntermediates).where(eq(spiffeIntermediates.domainId, d.id)).orderBy(desc(spiffeIntermediates.createdAt)).limit(20),
-      ctx.db.select().from(auditLog).where(and(eq(auditLog.entityType, 'spiffe_domain'), eq(auditLog.entityId, d.id))).orderBy(desc(auditLog.timestamp), desc(sql`rowid`)).limit(20),
+      ctx.db.select().from(spiffeIntermediates).where(eq(spiffeIntermediates.domainId, d.id)).orderBy(desc(spiffeIntermediates.createdAt), desc(sql`rowid`)).limit(21),
+      this.activity(ctx, { name, limit: 20 }),
       this.caPem(ctx, d.caId),
       ctx.db.select().from(spiffeInstallCodes).where(eq(spiffeInstallCodes.domainId, d.id)).orderBy(desc(spiffeInstallCodes.createdAt), desc(sql`rowid`)).limit(1),
     ]);
@@ -199,8 +204,33 @@ export class SpiffeService {
       rootPem,
       rootNotAfter: new Date(new X509Certificate(rootPem).validTo).toISOString(),
       tokens: tokens.map((t) => ({ id: t.id, tokenPrefix: t.tokenPrefix, lastSeen: t.lastSeen?.toISOString() ?? null, createdAt: t.createdAt.toISOString() })),
-      intermediates: rows.map((r) => ({ id: r.id, serialNumber: r.serialNumber, notBefore: r.notBefore.toISOString(), notAfter: r.notAfter.toISOString(), ipAddress: r.ipAddress, createdAt: r.createdAt.toISOString() })),
-      activity: activity.map((a) => ({ id: a.id, at: a.timestamp.toISOString(), operation: a.operation, status: a.status, error: (JSON.parse(a.details ?? '{}') as { error?: string }).error ?? null })),
+      // 21 rows are read and 20 are sent, so the first signature of the domain is known.
+      intermediates: rows.slice(0, 20).map((r, i) => ({ id: r.id, renewal: i < rows.length - 1, serialNumber: r.serialNumber, notBefore: r.notBefore.toISOString(), notAfter: r.notAfter.toISOString(), ipAddress: r.ipAddress, createdAt: r.createdAt.toISOString() })),
+      activity: activity.items,
+    };
+  }
+
+  /** What people and the SPIRE server did with a domain, with the requests that its tokens did not permit. */
+  async activity(ctx: ServiceContext, p: { name: string; kind?: ActivityKind; failures?: boolean; limit: number }) {
+    const d = await this.byName(ctx, p.name);
+    const own = and(eq(auditLog.entityType, 'spiffe_domain'), eq(auditLog.entityId, d.id));
+    // A refused request has the integration (the token), also when the token is revoked.
+    const refused = and(eq(auditLog.operation, 'external.reject'), eq(auditLog.entityType, 'integration'),
+      inArray(auditLog.entityId, ctx.db.select({ id: integrations.id }).from(integrations).where(eq(integrations.caId, d.caId))));
+    const which = p.kind === 'server' ? or(refused, and(own, eq(auditLog.operation, 'spiffe.intermediate.sign')))
+      : p.kind === 'people' ? and(own, ne(auditLog.operation, 'spiffe.intermediate.sign')) : or(own, refused);
+    const rows = await ctx.db.select().from(auditLog).where(and(which, p.failures ? eq(auditLog.status, 'failure') : undefined))
+      .orderBy(desc(auditLog.timestamp), desc(sql`rowid`)).limit(p.limit + 1);
+    return {
+      hasMore: rows.length > p.limit,
+      items: rows.slice(0, p.limit).map((a) => {
+        const details = JSON.parse(a.details ?? '{}') as { error?: string; renewal?: boolean; statusCode?: number };
+        return {
+          id: a.id, at: a.timestamp.toISOString(), operation: a.operation, status: a.status, renewal: details.renewal ?? false,
+          error: details.error ?? (details.statusCode ? `HTTP ${details.statusCode}` : null),
+          actorType: a.actorType, actorName: a.actorName, ipAddress: a.ipAddress,
+        };
+      }),
     };
   }
 
@@ -310,7 +340,10 @@ export class SpiffeService {
   async signIntermediate(ctx: ServiceContext, p: { integrationId: string; caId: string; domainName: string; csr: string; ttlSeconds?: number }) {
     const [d] = await ctx.db.select().from(spiffeTrustDomains).where(eq(spiffeTrustDomains.caId, p.caId)).limit(1);
     if (!d) throw new SpiffeError('NOT_FOUND', 'The token has no trust domain');
-    return this.audited(ctx, 'spiffe.intermediate.sign', d.id, { name: d.name, integrationId: p.integrationId }, async () => {
+    const details: Record<string, unknown> = { name: d.name, integrationId: p.integrationId };
+    return this.audited(ctx, 'spiffe.intermediate.sign', d.id, details, async () => {
+      const [earlier] = await ctx.db.select({ id: spiffeIntermediates.id }).from(spiffeIntermediates).where(eq(spiffeIntermediates.domainId, d.id)).limit(1);
+      details.renewal = Boolean(earlier);
       if (d.name !== p.domainName) throw new SpiffeError('FORBIDDEN', `This token is for the trust domain ${d.name}`);
       if (d.status !== 'active') throw new SpiffeError('STOPPED', `The trust domain ${d.name} is ${d.status} in PKI Manager`);
       let csr: ReturnType<typeof parseCsr>;
@@ -333,6 +366,7 @@ export class SpiffeService {
         id: randomUUID(), domainId: d.id, integrationId: p.integrationId, serialNumber: signed.serialNumber, certificatePem: signed.certificatePem,
         notBefore: signed.notBefore, notAfter: signed.notAfter, ipAddress: ctx.ipAddress ?? null, createdAt: new Date(),
       });
+      Object.assign(details, { serialNumber: signed.serialNumber, notAfter: signed.notAfter.toISOString() });
       logger.info({ domain: d.name, serialNumber: signed.serialNumber, notAfter: signed.notAfter }, 'SPIFFE intermediate signed');
       return signed;
     });
