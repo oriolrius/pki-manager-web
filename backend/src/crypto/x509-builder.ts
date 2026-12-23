@@ -119,11 +119,18 @@ function readSpki(node: DerNode): ParsedSpki {
   return { raw: Buffer.from(node.raw), subjectPublicKey, key };
 }
 
-/** Raw extensions of a certificate or CSR, in order. */
-function readExtensions(seqNode: DerNode): EncodedExtension[] {
+/** Object identifier of a CSR, in its one correct encoding: other readers can read another OID in the wrong ones. */
+export function exactOid(node: DerNode): string {
+  const dotted = decodeOid(node.value);
+  if (!oid(dotted).equals(Buffer.from(node.raw))) throw new CSRProfileError('Invalid object identifier');
+  return dotted;
+}
+
+/** Raw extensions of a certificate or CSR, in order. `readOid` is `exactOid` for the untrusted CSRs. */
+function readExtensions(seqNode: DerNode, readOid = (node: DerNode) => decodeOid(node.value)): EncodedExtension[] {
   if (seqNode.tag !== TAG.SEQUENCE) throw new DerError('Extensions is not a SEQUENCE');
   return seqNode.children.map((ext) => {
-    const extOid = decodeOid(child(ext, 0, TAG.OID).value);
+    const extOid = readOid(child(ext, 0, TAG.OID));
     let critical = false;
     let valueNode = child(ext, 1);
     if (valueNode.tag === TAG.BOOLEAN) {
@@ -209,7 +216,7 @@ export interface ParsedCsr {
   subjectName: Buffer;
   spki: ParsedSpki;
   extensions: EncodedExtension[];
-  /** At most one extension request, and it is in the PKCS#9 attribute. */
+  /** At most one extension request attribute, and it is the PKCS#9 one. */
   plainRequest: boolean;
 }
 
@@ -235,6 +242,7 @@ export function assertSupportedSubjectKey(key: KeyObject): void {
 export function parseCsr(der: Buffer): ParsedCsr {
   const csr = parseDer(der);
   const info = child(csr, 0, TAG.SEQUENCE);
+  if (csr.children.length !== 3 || info.children.length > 4) throw new CertificateBuildError('the CSR has unexpected fields');
   const sigAlgOid = decodeOid(child(child(csr, 1, TAG.SEQUENCE), 0, TAG.OID).value);
   const signature = bitStringBytes(child(csr, 2, TAG.BIT_STRING));
   const version = child(info, 0, TAG.INTEGER);
@@ -251,14 +259,15 @@ export function parseCsr(der: Buffer): ParsedCsr {
   const extensions: EncodedExtension[] = [];
   let requests = 0;
   let microsoft = false;
-  const attrs = info.children.slice(3).find((n) => n.tag === 0xa0);
-  for (const attr of attrs?.children ?? []) {
-    const attrOid = decodeOid(child(attr, 0, TAG.OID).value);
+  for (const attr of info.children.length === 4 ? child(info, 3, 0xa0).children : []) {
+    const attrOid = exactOid(child(attr, 0, TAG.OID));
     if (!EXTENSION_REQUEST_OIDS.has(attrOid)) continue;
     const values = child(attr, 1, TAG.SET);
-    requests += values.children.length;
+    // RFC 2985: this attribute has one value. Other readers use only the first attribute or value.
+    if (attr.children.length !== 2 || values.children.length !== 1) throw new CSRProfileError('An extension request must have one value');
+    requests += 1;
     microsoft ||= attrOid !== '1.2.840.113549.1.9.14';
-    for (const value of values.children) extensions.push(...readExtensions(value));
+    extensions.push(...readExtensions(values.children[0], exactOid));
   }
   const seen = new Set<string>();
   for (const ext of extensions) {

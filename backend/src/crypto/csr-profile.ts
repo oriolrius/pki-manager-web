@@ -4,8 +4,8 @@
  * A route that checks a CSR must use this view. A second parser can read the same bytes in a
  * different way, and then the check and the certificate do not agree.
  */
-import { TAG, child, decodeOid, oid, parseDer, pemToDer, derToPem, type DerNode } from './der.js';
-import { CSRProfileError, parseCertificateDer, parseCsr } from './x509-builder.js';
+import { TAG, child, parseDer, pemToDer, derToPem, type DerNode } from './der.js';
+import { CSRProfileError, exactOid, parseCertificateDer, parseCsr } from './x509-builder.js';
 import { OID } from './x509-extensions.js';
 
 const CSR_PEM = /-----BEGIN (?:NEW )?CERTIFICATE REQUEST-----([\s\S]+?)-----END (?:NEW )?CERTIFICATE REQUEST-----/;
@@ -52,13 +52,6 @@ function stringText(node: DerNode): string | undefined {
     case 0x1e: return node.value.length % 2 ? undefined : Buffer.from(node.value).swap16().toString('utf16le'); // BMP
     default: return undefined;
   }
-}
-
-/** Object identifier in its one correct encoding. */
-function exactOid(node: DerNode): string {
-  const dotted = decodeOid(node.value);
-  if (!oid(dotted).equals(Buffer.from(node.raw))) throw new CSRProfileError('Invalid object identifier');
-  return dotted;
 }
 
 /** All the subject attributes, repeated and unknown types included, with the escapes of RFC 4514. */

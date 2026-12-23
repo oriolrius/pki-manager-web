@@ -26,13 +26,14 @@ export const otherName = (type: string, text: string): Buffer => tlv(0xa0, oid(t
 export const subject = (...attributes: Array<[string, string | Buffer]>): Buffer =>
   seq(...attributes.map(([type, value]) => set(seq(oid(type), typeof value === 'string' ? tlv(TAG.UTF8_STRING, Buffer.from(value)) : value))));
 
-export function rawCsr(name: string | Buffer | undefined, attributes: RawAttribute[]): string {
+/** An attribute can also be its DER, for the encodings that a correct writer does not make. */
+export function rawCsr(name: string | Buffer | undefined, attributes: Array<RawAttribute | Buffer>): string {
   const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
   const info = seq(
     smallInteger(0),
     typeof name === 'string' ? encodeName({ CN: name }) : name ?? seq(),
     publicKey.export({ type: 'spki', format: 'der' }),
-    tlv(0xa0, ...attributes.map((a) => seq(oid(a.oid), set(seq(...a.extensions.map(encodeExtension)))))),
+    tlv(0xa0, ...attributes.map((a) => Buffer.isBuffer(a) ? a : seq(oid(a.oid), set(seq(...a.extensions.map(encodeExtension)))))),
   );
   const der = seq(info, seq(oid('1.2.840.10045.4.3.2')), bitString(sign('sha256', info, privateKey)));
   return derToPem(der, 'CERTIFICATE REQUEST');
