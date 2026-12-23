@@ -18,8 +18,8 @@ const row = (over: object = {}) => ({
   id: 'r1', timestamp: '2026-12-23T18:00:00.000Z', operation: 'ca.create', entityType: 'ca', entityId: 'ca-1', status: 'success',
   details: { subject: 'CN=Test' }, ipAddress: '10.0.0.7', kmsOperationId: null, actorType: 'user', actorId: 'sub-1', actorName: 'alex', ...over,
 });
-const show = (items: object[], totalCount = items.length) => {
-  h.list.mockReturnValue({ data: { items, totalCount, upTo: 900 }, refetch: h.refetch, isLoading: false, isError: false });
+const show = (items: object[], totalCount = items.length, hasMore = totalCount > items.length) => {
+  h.list.mockReturnValue({ data: { items, totalCount, hasMore }, refetch: h.refetch, isLoading: false, isError: false });
   render(<Page />);
 };
 /** The search after the last navigation. */
@@ -65,7 +65,7 @@ describe('Audit log page', () => {
       act(() => { vi.advanceTimersByTime(300); });
       expect(next()).toEqual({ who: 'al' });
       fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
-      expect(next()).toEqual({ page: 4, upTo: 900 });
+      expect(next()).toEqual({ page: 4, after: 'r1' });
     } finally { vi.useRealTimers(); }
   });
 
@@ -120,8 +120,8 @@ describe('Audit log page', () => {
   });
 
   it('waits for the new result before a change of page, and goes back to the newest rows', () => {
-    h.search = { page: 2, upTo: 900 };
-    h.list.mockReturnValue({ data: { items: [row()], totalCount: 170, upTo: 900 }, isPlaceholderData: true, isLoading: false, isError: false });
+    h.search = { page: 2, after: 'r0' };
+    h.list.mockReturnValue({ data: { items: [row()], totalCount: 170, hasMore: true }, isPlaceholderData: true, isLoading: false, isError: false });
     render(<Page />);
     expect(screen.getByRole('button', { name: 'Next page' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Previous page' })).toBeDisabled();
@@ -130,12 +130,38 @@ describe('Audit log page', () => {
     expect(next()).toEqual({});
   });
 
-  it('goes from a page that does not exist to the last page', () => {
+  it('goes back next to the first row, and page 2 goes back to the newest rows', () => {
+    h.search = { page: 3, after: 'r0' };
+    show([row(), row({ id: 'r2' })], 102, false);
+    expect(screen.getByRole('button', { name: 'Next page' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Previous page' }));
+    expect(next()).toEqual({ page: 2, before: 'r1' });
+    h.search = { page: 2, before: 'r9' };
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    expect(next()).toEqual({});
+  });
+
+  it('can go to the older rows when the count is less than before', () => {
+    h.search = { page: 2, after: 'r0' };
+    show([row()], 100, true);
+    expect(screen.getByText('100 rows. Page 2 of 3')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Next page' })).toBeEnabled();
+  });
+
+  it('goes from a page that does not exist to a page that can exist', () => {
     h.search = { page: 5 };
     show([], 60);
     expect(screen.getByText('This page is empty.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Previous page' }));
-    expect(next()).toEqual({ page: 2, upTo: 900 });
+    expect(next()).toEqual({ page: 2 });
+  });
+
+  it('has no link to an object that was deleted', () => {
+    show([row({ operation: 'certificate.delete', entityType: 'certificate' }), row({ id: 'r2', operation: 'ca.delete', status: 'failure' })]);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Details' })[0]);
+    expect(screen.queryByRole('link', { name: 'Open' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Details' }));
+    expect(screen.getByRole('link', { name: 'Open' })).toBeInTheDocument();
   });
 
   it('has no link to an object from a key store row', () => {
@@ -164,6 +190,7 @@ describe('audit search', () => {
     const input = auditListInput({ from: '2026-12-23', to: '2026-12-23', page: 2 });
     expect(input.endDate! - input.startDate!).toBe(86_399);
     expect(input).toMatchObject({ includeInternal: false, limit: 50, offset: 50 });
+    expect(auditListInput({ page: 2, after: 'r1' })).toMatchObject({ offset: 0, after: 'r1' });
     expect(auditListInput({ area: 'keys' }).includeInternal).toBeUndefined();
   });
 });

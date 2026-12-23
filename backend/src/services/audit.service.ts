@@ -1,5 +1,5 @@
 /** Reads the audit log for the web UI (tRPC) and the REST API. The rows are written by lib/audit.ts. */
-import { and, desc, eq, gte, inArray, like, lte, ne, notLike, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, like, lte, ne, notLike, or, sql, type SQL } from 'drizzle-orm';
 import type { db as database } from '../db/client.js';
 import { auditLog } from '../db/schema.js';
 import { createAuditLog } from '../lib/audit.js';
@@ -35,8 +35,9 @@ export interface AuditQuery {
   includeInternal?: boolean;
   limit?: number;
   offset?: number;
-  /** The `upTo` of the first page: rows written after it do not move the next pages. */
-  upTo?: number;
+  /** The id of a row: only the rows after it in the list (older), or before it (newer), next to it. */
+  after?: string;
+  before?: string;
 }
 
 const contains = (text: string): string => `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
@@ -47,11 +48,8 @@ const parseDetails = (text: string | null): Record<string, unknown> | null => {
 };
 
 export async function listAuditLog(db: typeof database, query: AuditQuery, ipAddress?: string) {
-  const { limit = 100, offset = 0, upTo, ...filters } = query;
-  // Each read adds a row, so the pages after the first need a fixed end.
-  const [{ last }] = upTo ? [{ last: upTo }] : await db.select({ last: sql<number>`coalesce(max(rowid), 0)` }).from(auditLog);
+  const { limit = 100, offset = 0, after, before, ...filters } = query;
   const conditions: (SQL | undefined)[] = [
-    sql`rowid <= ${last}`,
     filters.operation ? eq(auditLog.operation, filters.operation) : undefined,
     filters.area ? or(...AUDIT_AREAS[filters.area].map((prefix) => like(auditLog.operation, `${prefix}%`))) : undefined,
     filters.entityType ? eq(auditLog.entityType, filters.entityType) : undefined,
@@ -64,11 +62,18 @@ export async function listAuditLog(db: typeof database, query: AuditQuery, ipAdd
   ];
   const where = and(...conditions);
   const [{ count }] = await db.select({ count: sql<number>`count(*)` }).from(auditLog).where(where);
+  // A page that starts at a row stays correct when rows are added, or when a row changes its status and
+  // leaves the filter. The offset does not.
+  const than = (side: '<' | '>', id: string) => and(where, sql`(${auditLog.timestamp}, rowid) ${sql.raw(side)} (SELECT a.timestamp, a.rowid FROM audit_log a WHERE a.id = ${id})`);
+  const newer = !after && before !== undefined;
+  const range = after ? than('<', after) : newer ? than('>', before) : where;
   // Two steps: SQLite sorts only the ids, not the long details of all rows. The time has a precision
   // of one second, and the row number gives the order inside it.
-  const page = db.select({ id: auditLog.id }).from(auditLog).where(where)
-    .orderBy(desc(auditLog.timestamp), desc(sql`rowid`)).limit(limit).offset(offset);
+  const page = db.select({ id: auditLog.id }).from(auditLog).where(range)
+    .orderBy(...(newer ? [asc(auditLog.timestamp), asc(sql`rowid`)] : [desc(auditLog.timestamp), desc(sql`rowid`)])).limit(limit).offset(offset);
   const rows = await db.select().from(auditLog).where(inArray(auditLog.id, page)).orderBy(desc(auditLog.timestamp), desc(sql`rowid`));
+  const end = rows.at(-1);
+  const hasMore = end !== undefined && (await db.select({ id: auditLog.id }).from(auditLog).where(than('<', end.id)).limit(1)).length > 0;
 
   // A read of the log is an action too. createAuditLog does not throw.
   void createAuditLog({ db, operation: 'audit.list', entityType: 'audit', status: 'success', ipAddress, details: { filters, resultCount: rows.length } });
@@ -78,6 +83,6 @@ export async function listAuditLog(db: typeof database, query: AuditQuery, ipAdd
     totalCount: Number(count),
     limit,
     offset,
-    upTo: last,
+    hasMore,
   };
 }

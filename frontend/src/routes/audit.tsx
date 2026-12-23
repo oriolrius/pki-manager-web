@@ -34,11 +34,11 @@ function DraftFilter({ id, label, value, onChange, ...input }: { id: string; lab
   return <Filter id={id} label={label}><input id={id} className={INPUT} maxLength={200} autoComplete="off" {...input} value={draft} onChange={(e) => setDraft(e.target.value)} /></Filter>;
 }
 
-function ObjectLink({ operation, type, id, name, onFilter }: { operation: string; type: string; id: string | null; name: unknown; onFilter: (id: string) => void }) {
+function ObjectLink({ operation, status, type, id, name, onFilter }: { operation: string; status: string; type: string; id: string | null; name: unknown; onFilter: (id: string) => void }) {
   if (!id) return <>{type}</>;
   const className = 'text-primary underline';
-  // The rows of the key store can have the ID of a different object.
-  const page = operation.startsWith('kms.') ? undefined : type;
+  // The rows of the key store can have the ID of a different object, and a deleted object has no page.
+  const page = operation.startsWith('kms.') || (status === 'success' && /\.(delete|remove)$/.test(operation)) ? undefined : type;
   return (
     <>
       {type} <span className="break-all font-mono text-xs">{id}</span>{' '}
@@ -60,13 +60,15 @@ function AuditPage() {
   const [resets, setResets] = useState(0);
   // Each read writes a row in the same log, so the page does not refresh by itself.
   const query = trpc.audit.list.useQuery(auditListInput(search), { placeholderData: (previous) => previous, refetchOnWindowFocus: false, retry: (count, e) => e.data?.code !== 'FORBIDDEN' && count < 3 });
-  const set = (change: Partial<AuditSearch>) => void navigate({ search: (s) => validateAuditSearch({ ...s, page: undefined, upTo: undefined, ...change }), replace: !('page' in change) });
-  const go = (to: number) => set({ page: to, upTo: query.data?.upTo });
+  const set = (change: Partial<AuditSearch>) => void navigate({ search: (s) => validateAuditSearch({ ...s, page: undefined, after: undefined, before: undefined, ...change }), replace: !('page' in change) });
   const rows = query.data?.items ?? [];
+  const hasMore = query.data?.hasMore ?? false;
   const total = query.data?.totalCount ?? 0;
   const page = search.page ?? 1;
-  const pages = Math.max(1, Math.ceil(total / AUDIT_PAGE_SIZE));
-  const filtered = Object.entries(search).some(([key, value]) => key !== 'page' && key !== 'upTo' && value !== undefined);
+  const pages = Math.max(page + (hasMore ? 1 : 0), Math.ceil(total / AUDIT_PAGE_SIZE));
+  // Each page starts next to a row of this one. Page 1 is always the newest rows.
+  const previous = () => set(rows.length === 0 ? { page: Math.min(page - 1, Math.ceil(total / AUDIT_PAGE_SIZE)) || 1 } : { page: page - 1, before: page > 2 ? rows[0].id : undefined });
+  const filtered = Object.entries(search).some(([key, value]) => !['page', 'after', 'before'].includes(key) && value !== undefined);
 
   if (query.error?.data?.code === 'FORBIDDEN') return <p role="alert" className="py-8 text-center text-muted-foreground">Only a person with the <code>admin</code> role can read the audit log.</p>;
 
@@ -126,7 +128,7 @@ function AuditPage() {
                     </tr>
                     {open === row.id && (
                       <tr><td colSpan={6} className="space-y-2 bg-muted/30 px-4 py-3">
-                        <p>Object: <ObjectLink operation={row.operation} type={row.entityType} id={row.entityId} name={row.details?.name} onFilter={(object) => set({ object })} /></p>
+                        <p>Object: <ObjectLink operation={row.operation} status={row.status} type={row.entityType} id={row.entityId} name={row.details?.name} onFilter={(object) => set({ object })} /></p>
                         {row.actorId && <p>ID of the caller: <span className="break-all font-mono text-xs">{row.actorId}</span></p>}
                         <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-all rounded-md border bg-background p-3 text-xs">{JSON.stringify(row.details ?? {}, null, 2)}</pre>
                       </td></tr>
@@ -140,11 +142,11 @@ function AuditPage() {
 
       {query.data && (
         <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
-          <button type="button" className="underline" disabled={query.isFetching} onClick={() => (search.upTo ? set({}) : void query.refetch())}>Refresh</button>
+          <button type="button" className="underline" disabled={query.isFetching} onClick={() => (page > 1 ? set({}) : void query.refetch())}>Refresh</button>
           <div className="flex items-center gap-2">
             <span>{total} {total === 1 ? 'row' : 'rows'}. Page {page} of {pages}</span>
-            <button type="button" aria-label="Previous page" className={PAGE_BUTTON} disabled={page <= 1 || query.isPlaceholderData} onClick={() => go(Math.min(page - 1, pages))}><ChevronLeft className="h-4 w-4" /></button>
-            <button type="button" aria-label="Next page" className={PAGE_BUTTON} disabled={page >= pages || query.isPlaceholderData} onClick={() => go(page + 1)}><ChevronRight className="h-4 w-4" /></button>
+            <button type="button" aria-label="Previous page" className={PAGE_BUTTON} disabled={page <= 1 || query.isPlaceholderData} onClick={previous}><ChevronLeft className="h-4 w-4" /></button>
+            <button type="button" aria-label="Next page" className={PAGE_BUTTON} disabled={!hasMore || query.isPlaceholderData} onClick={() => set({ page: page + 1, after: rows.at(-1)?.id })}><ChevronRight className="h-4 w-4" /></button>
           </div>
         </div>
       )}

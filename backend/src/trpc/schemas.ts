@@ -309,7 +309,8 @@ export const listAuditLogSchema = z
     endDate: timestampSchema.optional(),
     limit: z.number().int().min(1).max(200).default(100),
     offset: z.number().int().min(0).default(0),
-    upTo: z.number().int().positive().optional(),
+    after: z.string().min(1).max(100).optional(),
+    before: z.string().min(1).max(100).optional(),
   })
   .optional();
 

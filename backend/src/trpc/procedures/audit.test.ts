@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
+import { eq } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { db } from '../../db/client.js';
 import { auditLog } from '../../db/schema.js';
@@ -150,13 +151,20 @@ describe('Audit Router', () => {
       expect((await caller.audit.list({ entityId: 'no-actor' })).items).toMatchObject([{ actorType: null, actorId: null, actorName: null }]);
     });
 
-    it('keeps the pages when a read or an action adds a row', async () => {
-      await caller.audit.list({});
-      await caller.audit.list({});
-      const first = await caller.audit.list({ area: 'audit', limit: 1 });
-      const second = await caller.audit.list({ area: 'audit', limit: 1, offset: 1, upTo: first.upTo });
-      expect(second.items[0].id).not.toBe(first.items[0].id);
-      expect([second.totalCount, second.upTo]).toEqual([first.totalCount, first.upTo]);
+    it('loses no row when a row is added or leaves the filter between two pages', async () => {
+      const id = (n: number) => `cursor-${n}`;
+      const add = (n: number) => db.insert(auditLog).values({ id: id(n), timestamp: new Date('2020-02-01T00:00:00Z'), operation: 'cursor.test', entityType: 'system', status: 'failure' });
+      for (const n of [1, 2, 3, 4, 5]) await add(n);
+      const page = async (at: object) => { const p = await caller.audit.list({ operation: 'cursor.test', status: 'failure', limit: 2, ...at }); return [p.items.map((i) => i.id), p.hasMore]; };
+      expect(await page({})).toEqual([[id(5), id(4)], true]);
+      await add(6);
+      await db.update(auditLog).set({ status: 'success' }).where(eq(auditLog.id, id(4))); // also the row of the cursor
+      expect(await page({ after: id(4) })).toEqual([[id(3), id(2)], true]);
+      expect(await page({ after: id(2) })).toEqual([[id(1)], false]);
+      expect(await page({ before: id(1) })).toEqual([[id(3), id(2)], true]);
+      expect(await page({ before: id(3) })).toEqual([[id(6), id(5)], true]);
+      expect(await page({ before: id(6) })).toEqual([[], false]);
+      expect(await page({ after: 'no-such-row' })).toEqual([[], false]);
     });
 
     it('should support pagination', async () => {
