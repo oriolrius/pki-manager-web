@@ -2,6 +2,8 @@
  * The files of a SPIRE server for one trust domain (decision-020). A pure function: the page,
  * the download and the install script show the same text.
  */
+import { createHash } from 'node:crypto';
+
 export const SPIRE_SERVER_IMAGE = 'ghcr.io/spiffe/spire-server:1.17.0@sha256:1bce841998c45ed3a826056f4d388aa3efa51bd199a5ccf783d337c75ffa2778';
 export const SPIRE_PORT = 8081;
 
@@ -22,14 +24,24 @@ export interface ServerKitInput {
   token: string;
 }
 
+/**
+ * The folder and the Compose project of a server: `corp.example` gives `spire-corp-example`.
+ * The other names get a part of their hash, because `corp-example` must not use the volume of
+ * `corp.example`, and because a path in the archive has 100 bytes at most.
+ */
+export function folderOf(domain: string): string {
+  const slug = domain.replace(/[^a-z0-9]+/g, '-');
+  if (domain.length <= 50 && /^[a-z0-9]+(?:\.[a-z0-9]+)*$/.test(domain)) return `spire-${slug}`;
+  return `spire-${slug.slice(0, 40)}-${createHash('sha256').update(domain).digest('hex').slice(0, 10)}`;
+}
+
 const pem = (text: string): string => `${text.trim()}\n`;
 
 export function serverKit(i: ServerKitInput): KitFile[] {
-  const slug = i.trustDomain.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
   const files: KitFile[] = [
     { path: 'compose.yaml', mode: 0o644, content: `# SPIRE server of the trust domain ${i.trustDomain}. Made by PKI Manager.
 # Start: docker compose up -d
-name: spire-${slug}
+name: ${folderOf(i.trustDomain)}
 services:
   spire-server:
     image: ${SPIRE_SERVER_IMAGE}

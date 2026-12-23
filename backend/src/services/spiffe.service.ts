@@ -13,7 +13,7 @@ import { getKMSService } from '../kms/service.js';
 import { logger } from '../lib/logger.js';
 import { getCAService } from './ca.service.js';
 import { getIntegrationService } from './integration.service.js';
-import { serverKit, type KitFile } from './spiffe-kit.js';
+import { folderOf, serverKit, type KitFile } from './spiffe-kit.js';
 import type { ServiceContext } from './types.js';
 
 const MAX_SECONDS = 7 * 24 * 3600;
@@ -42,6 +42,8 @@ export interface CreateDomainParams {
 export interface DomainKit {
   token: string;
   files: KitFile[];
+  /** The name of the folder and of the archive. */
+  folder: string;
 }
 
 /** Trust domain rules of the SPIFFE ID specification, and no leading or trailing dot or dash. */
@@ -109,7 +111,7 @@ export class SpiffeService {
   private async newKit(ctx: ServiceContext, d: SpiffeTrustDomain, createdBy?: string): Promise<DomainKit> {
     const nodeCaPem = await this.caPem(ctx, d.nodeCaId);
     const { token } = await getIntegrationService().register(ctx, { name: `SPIRE server of ${d.name}`, caId: d.caId, kind: 'spire', createdBy });
-    return { token, files: serverKit({ trustDomain: d.name, pkiUrl: d.pkiUrl, pkiTlsCaPem: d.pkiTlsCaPem, nodeCaPem, token }) };
+    return { token, folder: folderOf(d.name), files: serverKit({ trustDomain: d.name, pkiUrl: d.pkiUrl, pkiTlsCaPem: d.pkiTlsCaPem, nodeCaPem, token }) };
   }
 
   async create(ctx: ServiceContext, p: CreateDomainParams): Promise<DomainKit & { id: string; name: string }> {
@@ -149,8 +151,9 @@ export class SpiffeService {
 
   /** What the UI shows first: the date when all identities stop, and the next action. */
   private async summary(ctx: ServiceContext, d: SpiffeTrustDomain) {
+    // The server uses the intermediate that it got last, also when an older one ends later.
     const [last] = await ctx.db.select().from(spiffeIntermediates).where(eq(spiffeIntermediates.domainId, d.id))
-      .orderBy(desc(spiffeIntermediates.notAfter)).limit(1);
+      .orderBy(desc(spiffeIntermediates.createdAt), desc(sql`rowid`)).limit(1);
     const tokens = await this.activeTokens(ctx, d.caId);
     const now = Date.now();
     let health: 'waiting' | 'healthy' | 'renewal_late' | 'expired' | 'stopped' | 'archived' = 'waiting';

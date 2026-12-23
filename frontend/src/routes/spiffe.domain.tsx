@@ -59,7 +59,7 @@ function DomainPage() {
   const query = trpc.spiffe.get.useQuery({ name }, { enabled: name !== '', refetchInterval: 15_000 });
   const refresh = () => { void utils.spiffe.get.invalidate({ name }); void utils.spiffe.list.invalidate(); };
   const onError = (e: { message: string }) => toast.error(e.message);
-  const renewKit = trpc.spiffe.renewKit.useMutation({ onSuccess: (data) => { setKit({ files: data.files }); refresh(); }, onError });
+  const renewKit = trpc.spiffe.renewKit.useMutation({ onSuccess: (data) => { setKit({ files: data.files, folder: data.folder }); refresh(); }, onError });
   const revokeToken = trpc.spiffe.revokeToken.useMutation({ onSuccess: () => { toast.success('Token revoked'); refresh(); }, onError });
   const setStatus = trpc.spiffe.setStatus.useMutation({ onSuccess: refresh, onError });
 

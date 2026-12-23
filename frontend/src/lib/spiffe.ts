@@ -34,8 +34,6 @@ export function pkiUrlProblem(text: string): string | null {
 export const domainNameProblem = (name: string): string | null =>
   /^[a-z0-9](?:[a-z0-9._-]{0,253}[a-z0-9])?$/.test(name) ? null : 'Use lower-case letters, digits, dots, dashes and underscores. Start and end with a letter or a digit.';
 
-export const folderOf = (domain: string): string => `spire-${domain.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')}`;
-
 /** The domain of a reserved CA: PKI Manager writes it in the organization of the subject. */
 export const domainOfSubject = (subject: string): string | null => /(?:^|,\s*)O=([^,]+)/.exec(subject)?.[1] ?? null;
 

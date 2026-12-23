@@ -1,15 +1,15 @@
 import { CheckCircle2, Download, LoaderCircle } from 'lucide-react';
 import { ConfigSnippet } from '@/components/ConfigSnippet';
 import { Callout } from '@/components/ssh/Callout';
-import { dateTime, folderOf, saveBlob } from '@/lib/spiffe';
+import { dateTime, saveBlob } from '@/lib/spiffe';
 import { makeTar, type TarFile } from '@/lib/tar';
 import { trpc } from '@/lib/trpc';
 
-export interface Kit { files: TarFile[] }
+export interface Kit { files: TarFile[]; folder: string }
 
 /** The files of the identity server: shown once, because they hold a new token. */
 export function KitPanel({ domain, kit, renewal = false }: { domain: string; kit: Kit; renewal?: boolean }) {
-  const folder = folderOf(domain);
+  const { folder } = kit;
   const query = trpc.spiffe.get.useQuery({ name: domain }, {
     enabled: !renewal,
     refetchInterval: (q) => (q.state.data?.intermediates.length ? false : 3000),

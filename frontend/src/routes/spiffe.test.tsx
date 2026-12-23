@@ -94,7 +94,7 @@ describe('New domain', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Create domain' }));
     expect(h.create).toHaveBeenCalledWith({ name: 'corp.example', serverAddress: 'spire.corp.example', pkiUrl: 'https://pki.corp.example', pkiTlsCaPem: '-----BEGIN CERTIFICATE-----' });
 
-    act(() => h.created({ name: 'corp.example', token: 'pkimg_secret', files }));
+    act(() => h.created({ name: 'corp.example', token: 'pkimg_secret', folder: 'spire-corp-example', files }));
     expect(screen.getByText(/Waiting for the first request/)).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Files of the identity server' })).toHaveTextContent('docker compose up -d');
     fireEvent.click(screen.getByRole('button', { name: 'Download files' }));

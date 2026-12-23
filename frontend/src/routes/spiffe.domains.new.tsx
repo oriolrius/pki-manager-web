@@ -33,7 +33,7 @@ function NewDomain() {
   const [made, setMade] = useState<{ name: string; kit: Kit } | null>(null);
   const create = trpc.spiffe.create.useMutation({
     onSuccess: (data) => {
-      setMade({ name: data.name, kit: { files: data.files } });
+      setMade({ name: data.name, kit: { files: data.files, folder: data.folder } });
       void utils.spiffe.list.invalidate();
       void utils.ca.list.invalidate();
     },
