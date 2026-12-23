@@ -2,8 +2,9 @@ import { createFileRoute, Link } from '@tanstack/react-router';
 import { Download } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { HealthPill } from '@/components/spiffe/HealthPill';
-import { KitPanel, type Kit } from '@/components/spiffe/KitPanel';
+import { InstallPanel, type InstallCode } from '@/components/spiffe/InstallPanel';
 import { SpiffeLocked } from '@/components/spiffe/SpiffeLocked';
+import { Callout } from '@/components/ssh/Callout';
 import { TrustPath } from '@/components/spiffe/TrustPath';
 import { useConfirm, useToast } from '@/components/ui';
 import { dateTime, distance, HEALTH, saveBlob } from '@/lib/spiffe';
@@ -20,9 +21,11 @@ const OPERATION: Record<string, string> = {
   'spiffe.domain.stop': 'Signing stopped',
   'spiffe.domain.resume': 'Signing started again',
   'spiffe.domain.archive': 'Domain archived',
-  'spiffe.token.create': 'New token',
+  'spiffe.token.create': 'Files downloaded, with a new token',
   'spiffe.token.revoke': 'Token revoked',
   'spiffe.intermediate.sign': 'Intermediate signed',
+  'spiffe.code.create': 'New install command',
+  'spiffe.code.use': 'Install command used',
 };
 const BUTTON = 'inline-flex min-h-9 items-center gap-2 rounded-md border px-3 py-1.5 text-sm font-medium hover:bg-muted disabled:opacity-50';
 const DANGER = `${BUTTON} border-destructive/50 text-destructive hover:bg-destructive/10`;
@@ -54,12 +57,13 @@ function DomainPage() {
   const confirm = useConfirm();
   const toast = useToast();
   const utils = trpc.useUtils();
-  const [kit, setKit] = useState<Kit | null>(null);
+  // `running` is fixed when the panel opens: a first signature must not change its text.
+  const [install, setInstall] = useState<{ code: InstallCode; running: boolean } | null>(null);
   const policy = trpc.spiffe.policy.useQuery();
   const query = trpc.spiffe.get.useQuery({ name }, { enabled: name !== '', refetchInterval: 15_000 });
   const refresh = () => { void utils.spiffe.get.invalidate({ name }); void utils.spiffe.list.invalidate(); };
   const onError = (e: { message: string }) => toast.error(e.message);
-  const renewKit = trpc.spiffe.renewKit.useMutation({ onSuccess: (data) => { setKit({ files: data.files }); refresh(); }, onError });
+  const createCode = trpc.spiffe.createCode.useMutation({ onSuccess: (code) => { setInstall({ code, running: (query.data?.intermediates.length ?? 0) > 0 }); refresh(); }, onError });
   const revokeToken = trpc.spiffe.revokeToken.useMutation({ onSuccess: () => { toast.success('Token revoked'); refresh(); }, onError });
   const setStatus = trpc.spiffe.setStatus.useMutation({ onSuccess: refresh, onError });
 
@@ -111,6 +115,7 @@ function DomainPage() {
         <button type="button" className={BUTTON} onClick={() => saveBlob(d.rootPem, 'application/x-pem-file', `${d.name}-root.crt`)}><Download className="h-4 w-4" />Download root</button>
       </div>
       {locked && <SpiffeLocked />}
+      {d.demo && <Callout title="This is the domain of the demo">Start it and remove it on the <Link to="/spiffe/demo" className="underline">page of the demo</Link>.</Callout>}
       <div className="grid gap-4 md:grid-cols-3">
         <div className="rounded-lg border bg-card p-4">
           <div className="text-xs text-muted-foreground">Identities stop if not renewed</div>
@@ -129,7 +134,7 @@ function DomainPage() {
         </div>
       </div>
 
-      {kit && <KitPanel domain={d.name} kit={kit} renewal={d.intermediates.length > 0} />}
+      {install && <InstallPanel key={install.code.code} domain={d.name} kind="server" initialCode={install.code} running={install.running} disabled={locked} />}
 
       <Card title="Trust">
         <TrustPath domain={d.name} />
@@ -143,8 +148,8 @@ function DomainPage() {
           rows={d.intermediates.map((i) => ({ key: i.id, cells: [dateTime(i.createdAt), dateTime(i.notAfter), <span className="break-all font-mono text-xs">{i.serialNumber}</span>, i.ipAddress ?? '—'] }))} />
       </Card>
 
-      <Card title="Tokens of the identity server" action={isActive && (
-        <button type="button" className={BUTTON} disabled={locked || renewKit.isPending || d.tokens.length >= 2} title={d.tokens.length >= 2 ? 'Two tokens is the maximum. Revoke one first.' : undefined} onClick={() => renewKit.mutate({ name: d.name })}>New token and files</button>
+      <Card title="Tokens of the identity server" action={isActive && !d.demo && (
+        <button type="button" className={BUTTON} disabled={locked || createCode.isPending || d.tokens.length >= 2} title={d.tokens.length >= 2 ? 'Two tokens is the maximum. Revoke one first.' : undefined} onClick={() => createCode.mutate({ name: d.name })}>{d.intermediates.length > 0 ? 'New token' : 'Start the identity server'}</button>
       )}>
         <Table empty="No token. The identity server cannot renew." head={['Token', 'Created', 'Last use', '']}
           rows={d.tokens.map((t) => ({ key: t.id, cells: [<span className="font-mono text-xs">{t.tokenPrefix}…</span>, dateTime(t.createdAt), t.lastSeen ? dateTime(t.lastSeen) : 'never',
@@ -156,7 +161,7 @@ function DomainPage() {
           rows={d.activity.map((a) => ({ key: a.id, cells: [dateTime(a.at), OPERATION[a.operation] ?? a.operation, a.status === 'success' ? 'OK' : <span className="text-destructive">Failed. {a.error}</span>] }))} />
       </Card>
 
-      {d.status !== 'archived' && (
+      {d.status !== 'archived' && !d.demo && (
         <Card title="Danger zone">
           <div className="flex flex-wrap gap-2">
             {isActive

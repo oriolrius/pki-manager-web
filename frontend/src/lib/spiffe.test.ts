@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { distance, domainNameProblem, domainOfSubject, folderOf, pkiUrlProblem } from './spiffe';
+import { distance, domainNameProblem, domainOfSubject, folderOf, installCommand, pkiUrlProblem } from './spiffe';
 
 it.each([
   ['https://pki.corp.example', true], ['http://host.docker.internal:52081', true],
@@ -20,4 +20,11 @@ it('names the folder and finds the domain of a reserved CA', () => {
   expect(folderOf('corp.example')).toBe('spire-corp-example');
   expect(domainOfSubject('CN=SPIFFE root, O=corp.example')).toBe('corp.example');
   expect(domainOfSubject('CN=x')).toBeNull();
+});
+
+it('makes the install command for a public address, a private CA and a test on one computer', () => {
+  expect(installCommand({ kind: 'server', pkiUrl: 'https://pki.corp.example/', privateTls: false, code: 'CODE' }))
+    .toBe('curl -fsSL https://pki.corp.example/api/v1/install/run.sh \\\n  | sudo sh -s -- server https://pki.corp.example CODE');
+  expect(installCommand({ kind: 'demo', pkiUrl: 'https://host.docker.internal:8443', privateTls: true, code: 'CODE' }))
+    .toBe('curl -fsSL --cacert pki-manager-tls-ca.crt --resolve host.docker.internal:8443:127.0.0.1 https://host.docker.internal:8443/api/v1/install/run.sh \\\n  | sh -s -- demo https://host.docker.internal:8443 CODE pki-manager-tls-ca.crt');
 });

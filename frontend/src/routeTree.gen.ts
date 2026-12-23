@@ -23,6 +23,7 @@ import { Route as CasNewRouteImport } from './routes/cas.new'
 import { Route as CertificatesIdRouteImport } from './routes/certificates.$id'
 import { Route as CertificatesBulkRouteImport } from './routes/certificates.bulk'
 import { Route as CertificatesNewRouteImport } from './routes/certificates.new'
+import { Route as SpiffeDemoRouteImport } from './routes/spiffe.demo'
 import { Route as SpiffeDomainRouteImport } from './routes/spiffe.domain'
 import { Route as SshCasRouteImport } from './routes/ssh.cas'
 import { Route as SshHostsRouteImport } from './routes/ssh.hosts'
@@ -107,6 +108,11 @@ const CertificatesNewRoute = CertificatesNewRouteImport.update({
   id: '/new',
   path: '/new',
   getParentRoute: () => CertificatesRoute,
+} as any)
+const SpiffeDemoRoute = SpiffeDemoRouteImport.update({
+  id: '/demo',
+  path: '/demo',
+  getParentRoute: () => SpiffeRoute,
 } as any)
 const SpiffeDomainRoute = SpiffeDomainRouteImport.update({
   id: '/domain',
@@ -194,6 +200,7 @@ export interface FileRoutesByFullPath {
   '/certificates/$id': typeof CertificatesIdRoute
   '/certificates/bulk': typeof CertificatesBulkRoute
   '/certificates/new': typeof CertificatesNewRoute
+  '/spiffe/demo': typeof SpiffeDemoRoute
   '/spiffe/domain': typeof SpiffeDomainRoute
   '/ssh/cas': typeof SshCasRouteWithChildren
   '/ssh/hosts': typeof SshHostsRouteWithChildren
@@ -224,6 +231,7 @@ export interface FileRoutesByTo {
   '/certificates/$id': typeof CertificatesIdRoute
   '/certificates/bulk': typeof CertificatesBulkRoute
   '/certificates/new': typeof CertificatesNewRoute
+  '/spiffe/demo': typeof SpiffeDemoRoute
   '/spiffe/domain': typeof SpiffeDomainRoute
   '/ssh/cas': typeof SshCasRouteWithChildren
   '/ssh/hosts': typeof SshHostsRouteWithChildren
@@ -255,6 +263,7 @@ export interface FileRoutesById {
   '/certificates/$id': typeof CertificatesIdRoute
   '/certificates/bulk': typeof CertificatesBulkRoute
   '/certificates/new': typeof CertificatesNewRoute
+  '/spiffe/demo': typeof SpiffeDemoRoute
   '/spiffe/domain': typeof SpiffeDomainRoute
   '/ssh/cas': typeof SshCasRouteWithChildren
   '/ssh/hosts': typeof SshHostsRouteWithChildren
@@ -287,6 +296,7 @@ export interface FileRouteTypes {
     | '/certificates/$id'
     | '/certificates/bulk'
     | '/certificates/new'
+    | '/spiffe/demo'
     | '/spiffe/domain'
     | '/ssh/cas'
     | '/ssh/hosts'
@@ -317,6 +327,7 @@ export interface FileRouteTypes {
     | '/certificates/$id'
     | '/certificates/bulk'
     | '/certificates/new'
+    | '/spiffe/demo'
     | '/spiffe/domain'
     | '/ssh/cas'
     | '/ssh/hosts'
@@ -347,6 +358,7 @@ export interface FileRouteTypes {
     | '/certificates/$id'
     | '/certificates/bulk'
     | '/certificates/new'
+    | '/spiffe/demo'
     | '/spiffe/domain'
     | '/ssh/cas'
     | '/ssh/hosts'
@@ -474,6 +486,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/certificates/new'
       preLoaderRoute: typeof CertificatesNewRouteImport
       parentRoute: typeof CertificatesRoute
+    }
+    '/spiffe/demo': {
+      id: '/spiffe/demo'
+      path: '/demo'
+      fullPath: '/spiffe/demo'
+      preLoaderRoute: typeof SpiffeDemoRouteImport
+      parentRoute: typeof SpiffeRoute
     }
     '/spiffe/domain': {
       id: '/spiffe/domain'
@@ -605,11 +624,13 @@ const CertificatesRouteWithChildren = CertificatesRoute._addFileChildren(
 )
 
 interface SpiffeRouteChildren {
+  SpiffeDemoRoute: typeof SpiffeDemoRoute
   SpiffeDomainRoute: typeof SpiffeDomainRoute
   SpiffeDomainsNewRoute: typeof SpiffeDomainsNewRoute
 }
 
 const SpiffeRouteChildren: SpiffeRouteChildren = {
+  SpiffeDemoRoute: SpiffeDemoRoute,
   SpiffeDomainRoute: SpiffeDomainRoute,
   SpiffeDomainsNewRoute: SpiffeDomainsNewRoute,
 }
