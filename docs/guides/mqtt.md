@@ -46,7 +46,7 @@ Each PKI Manager cell is something that was run in this guide, or is written in
 | OCSP | `openssl ocsp` with your own responder. | **Not available.** No responder, and the certificates have no OCSP URL. Use the CRL. |
 | First CRL | You run `gen-crl` once. | Each new CA gets an empty, signed CRL at creation. The CRL URL works at once (step 4). |
 | Inventory and expiry | `index.txt` | Dashboard "Expiring Soon" and the certificate list with filters. |
-| Who did what | Shell history. | Audit log with operation, entity, time, IP address and the actor (`actorType` user, integration, SSH token or anonymous, with `actorId` and `actorName`). Rows written before 3.16.1 have no actor. The UI has no audit page: use the API. |
+| Who did what | Shell history. | Audit log with operation, entity, time, IP address and the actor (`actorType` user, integration, SSH token or anonymous, with `actorId` and `actorName`). Rows written before 3.16.1 have no actor. Read it in **Operations**, **Audit log**, or through the API. |
 | Several operators | Everyone who can read the CA key. | OIDC login with two roles: `user` (view, issue, download) and `admin` (also create CAs, revoke, delete). |
 
 ## 1. Create the CA, the server certificate and the client certificate
@@ -454,7 +454,7 @@ WantedBy=timers.target
 | One form for the certificate, the SAN list and the key. | No OCSP. A revoked client is refused only after the broker has the new CRL. |
 | The CRL is made and served for you, from the moment the CA exists. | `crlfile` must exist at start. You fetch it once before the first start. |
 | A CSR flow with a scoped token, no shell access to the CA. | Renew makes a new key by default and leaves the old certificate active unless you ask to revoke it. |
-| Inventory, expiry view and audit rows with the actor of each operation. | The UI has no audit page. Read the audit log through the API. |
+| Inventory, expiry view and an audit log with the actor of each operation. | Only the `admin` role can read the audit log. |
 
 Source of the screenshots: `site/demo/shots/05-mqtt.spec.ts` (run with `PHASE=issue`,
 `revoke` and `csr`).

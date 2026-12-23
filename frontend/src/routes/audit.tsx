@@ -60,12 +60,13 @@ function AuditPage() {
   const [resets, setResets] = useState(0);
   // Each read writes a row in the same log, so the page does not refresh by itself.
   const query = trpc.audit.list.useQuery(auditListInput(search), { placeholderData: (previous) => previous, refetchOnWindowFocus: false, retry: (count, e) => e.data?.code !== 'FORBIDDEN' && count < 3 });
-  const set = (change: Partial<AuditSearch>) => void navigate({ search: (s) => validateAuditSearch({ ...s, page: undefined, ...change }), replace: !('page' in change) });
+  const set = (change: Partial<AuditSearch>) => void navigate({ search: (s) => validateAuditSearch({ ...s, page: undefined, upTo: undefined, ...change }), replace: !('page' in change) });
+  const go = (to: number) => set({ page: to, upTo: query.data?.upTo });
   const rows = query.data?.items ?? [];
   const total = query.data?.totalCount ?? 0;
   const page = search.page ?? 1;
   const pages = Math.max(1, Math.ceil(total / AUDIT_PAGE_SIZE));
-  const filtered = Object.entries(search).some(([key, value]) => key !== 'page' && value !== undefined);
+  const filtered = Object.entries(search).some(([key, value]) => key !== 'page' && key !== 'upTo' && value !== undefined);
 
   if (query.error?.data?.code === 'FORBIDDEN') return <p role="alert" className="py-8 text-center text-muted-foreground">Only a person with the <code>admin</code> role can read the audit log.</p>;
 
@@ -125,7 +126,7 @@ function AuditPage() {
                     </tr>
                     {open === row.id && (
                       <tr><td colSpan={6} className="space-y-2 bg-muted/30 px-4 py-3">
-                        <p>Object: <ObjectLink operation={row.operation} type={row.entityType} id={row.entityId} name={row.details?.name} onFilter={(object) => set({ object, area: undefined })} /></p>
+                        <p>Object: <ObjectLink operation={row.operation} type={row.entityType} id={row.entityId} name={row.details?.name} onFilter={(object) => set({ object })} /></p>
                         {row.actorId && <p>ID of the caller: <span className="break-all font-mono text-xs">{row.actorId}</span></p>}
                         <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-all rounded-md border bg-background p-3 text-xs">{JSON.stringify(row.details ?? {}, null, 2)}</pre>
                       </td></tr>
@@ -139,11 +140,11 @@ function AuditPage() {
 
       {query.data && (
         <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
-          <button type="button" className="underline" disabled={query.isFetching} onClick={() => void query.refetch()}>Refresh</button>
+          <button type="button" className="underline" disabled={query.isFetching} onClick={() => (search.upTo ? set({}) : void query.refetch())}>Refresh</button>
           <div className="flex items-center gap-2">
             <span>{total} {total === 1 ? 'row' : 'rows'}. Page {page} of {pages}</span>
-            <button type="button" aria-label="Previous page" className={PAGE_BUTTON} disabled={page <= 1} onClick={() => set({ page: page - 1 })}><ChevronLeft className="h-4 w-4" /></button>
-            <button type="button" aria-label="Next page" className={PAGE_BUTTON} disabled={page >= pages} onClick={() => set({ page: page + 1 })}><ChevronRight className="h-4 w-4" /></button>
+            <button type="button" aria-label="Previous page" className={PAGE_BUTTON} disabled={page <= 1 || query.isPlaceholderData} onClick={() => go(page - 1)}><ChevronLeft className="h-4 w-4" /></button>
+            <button type="button" aria-label="Next page" className={PAGE_BUTTON} disabled={page >= pages || query.isPlaceholderData} onClick={() => go(page + 1)}><ChevronRight className="h-4 w-4" /></button>
           </div>
         </div>
       )}

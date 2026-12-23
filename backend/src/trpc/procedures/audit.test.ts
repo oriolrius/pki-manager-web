@@ -150,6 +150,15 @@ describe('Audit Router', () => {
       expect((await caller.audit.list({ entityId: 'no-actor' })).items).toMatchObject([{ actorType: null, actorId: null, actorName: null }]);
     });
 
+    it('keeps the pages when a read or an action adds a row', async () => {
+      await caller.audit.list({});
+      await caller.audit.list({});
+      const first = await caller.audit.list({ area: 'audit', limit: 1 });
+      const second = await caller.audit.list({ area: 'audit', limit: 1, offset: 1, upTo: first.upTo });
+      expect(second.items[0].id).not.toBe(first.items[0].id);
+      expect([second.totalCount, second.upTo]).toEqual([first.totalCount, first.upTo]);
+    });
+
     it('should support pagination', async () => {
       const result = await caller.audit.list({
         limit: 2,

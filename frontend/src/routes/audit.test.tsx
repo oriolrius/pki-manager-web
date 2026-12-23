@@ -19,7 +19,7 @@ const row = (over: object = {}) => ({
   details: { subject: 'CN=Test' }, ipAddress: '10.0.0.7', kmsOperationId: null, actorType: 'user', actorId: 'sub-1', actorName: 'alex', ...over,
 });
 const show = (items: object[], totalCount = items.length) => {
-  h.list.mockReturnValue({ data: { items, totalCount }, refetch: h.refetch, isLoading: false, isError: false });
+  h.list.mockReturnValue({ data: { items, totalCount, upTo: 900 }, refetch: h.refetch, isLoading: false, isError: false });
   render(<Page />);
 };
 /** The search after the last navigation. */
@@ -46,7 +46,7 @@ describe('Audit log page', () => {
     expect(screen.getByText(/"subject": "CN=Test"/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Open' })).toHaveAttribute('href', '/cas/ca-1');
     fireEvent.click(screen.getByRole('button', { name: 'Only this object' }));
-    expect(next()).toEqual({ object: 'ca-1' });
+    expect(next()).toEqual({ area: 'pki', object: 'ca-1' }); // without the area, a key store row disappears
   });
 
   it('puts the filters in the URL, and starts again at page 1', () => {
@@ -65,7 +65,7 @@ describe('Audit log page', () => {
       act(() => { vi.advanceTimersByTime(300); });
       expect(next()).toEqual({ who: 'al' });
       fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
-      expect(next()).toEqual({ page: 4 });
+      expect(next()).toEqual({ page: 4, upTo: 900 });
     } finally { vi.useRealTimers(); }
   });
 
@@ -117,6 +117,17 @@ describe('Audit log page', () => {
     const { retry } = h.list.mock.calls[0][1] as { retry: (count: number, e: object) => boolean };
     expect(retry(0, { data: { code: 'FORBIDDEN' } })).toBe(false);
     expect(retry(0, {})).toBe(true);
+  });
+
+  it('waits for the new result before a change of page, and goes back to the newest rows', () => {
+    h.search = { page: 2, upTo: 900 };
+    h.list.mockReturnValue({ data: { items: [row()], totalCount: 170, upTo: 900 }, isPlaceholderData: true, isLoading: false, isError: false });
+    render(<Page />);
+    expect(screen.getByRole('button', { name: 'Next page' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Previous page' })).toBeDisabled();
+    expect(screen.queryByText('Remove the filters')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    expect(next()).toEqual({});
   });
 
   it('has no link to an object from a key store row', () => {

@@ -35,6 +35,8 @@ export interface AuditQuery {
   includeInternal?: boolean;
   limit?: number;
   offset?: number;
+  /** The `upTo` of the first page: rows written after it do not move the next pages. */
+  upTo?: number;
 }
 
 const contains = (text: string): string => `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
@@ -45,8 +47,11 @@ const parseDetails = (text: string | null): Record<string, unknown> | null => {
 };
 
 export async function listAuditLog(db: typeof database, query: AuditQuery, ipAddress?: string) {
-  const { limit = 100, offset = 0, ...filters } = query;
+  const { limit = 100, offset = 0, upTo, ...filters } = query;
+  // Each read adds a row, so the pages after the first need a fixed end.
+  const [{ last }] = upTo ? [{ last: upTo }] : await db.select({ last: sql<number>`coalesce(max(rowid), 0)` }).from(auditLog);
   const conditions: (SQL | undefined)[] = [
+    sql`rowid <= ${last}`,
     filters.operation ? eq(auditLog.operation, filters.operation) : undefined,
     filters.area ? or(...AUDIT_AREAS[filters.area].map((prefix) => like(auditLog.operation, `${prefix}%`))) : undefined,
     filters.entityType ? eq(auditLog.entityType, filters.entityType) : undefined,
@@ -73,5 +78,6 @@ export async function listAuditLog(db: typeof database, query: AuditQuery, ipAdd
     totalCount: Number(count),
     limit,
     offset,
+    upTo: last,
   };
 }
