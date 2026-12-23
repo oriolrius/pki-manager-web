@@ -13,11 +13,15 @@ import { appRouter } from '../../trpc/router.js';
 import { createContext } from '../../trpc/context.js';
 import { isKmsAvailable } from '../../test/kms-helper.js';
 import {
-  MICROSOFT_EXTENSION_REQUEST, PKCS9_EXTENSION_REQUEST, basicConstraints, caKeyUsage, generalName, rawCsr, san,
+  MICROSOFT_EXTENSION_REQUEST, PKCS9_EXTENSION_REQUEST, basicConstraints, caKeyUsage, generalName, otherName, rawCsr, san, subject,
 } from '../../test/raw-csr.js';
+import { tlv } from '../../crypto/der.js';
 import { externalRoutes } from './external.routes.js';
 
 const SPIFFE = 'spiffe://policy.test/ns/admin/sa/root';
+const CN = '2.5.4.3';
+const eku = (hex: string) => ({ oid: '2.5.29.37', critical: false, value: Buffer.from(hex, 'hex') });
+const CLIENT_AUTH = '300a06082b06010505070302';
 const dns = san(generalName(2, 'app.policy.test'));
 const p9 = (...extensions: ReturnType<typeof san>[]) => ({ oid: PKCS9_EXTENSION_REQUEST, extensions });
 const ms = (...extensions: ReturnType<typeof san>[]) => ({ oid: MICROSOFT_EXTENSION_REQUEST, extensions });
@@ -68,6 +72,16 @@ describe('CSR policy over HTTP with the live key store', () => {
     ['CA:TRUE with a non-canonical boolean', () => rawCsr('a', [p9(dns, basicConstraints(Buffer.from([0x30, 3, 1, 1, 1])))])],
     ['CA:TRUE with a non-canonical boolean in the Microsoft attribute', () => rawCsr('a', [p9(dns), ms(basicConstraints(Buffer.from([0x30, 3, 1, 1, 1])))])],
     ['a path length without CA:TRUE in the Microsoft attribute', () => rawCsr('a', [p9(dns), ms(basicConstraints(Buffer.from([0x30, 3, 2, 1, 0])))])],
+    ['two CN values', () => rawCsr(subject([CN, 'benign'], [CN, 'admin']), [p9(dns)])],
+    ['a subject value that is not text', () => rawCsr(subject([CN, Buffer.from('300302012a', 'hex')]), [p9(dns)])],
+    ['a control character in the subject', () => rawCsr(subject([CN, 'a\nO=x']), [p9(dns)])],
+    ['a SPIFFE ID as a DNS name', () => rawCsr('a', [p9(san(generalName(2, SPIFFE)))])],
+    ['a SPIFFE ID as the CN', () => rawCsr(SPIFFE, [p9(dns)])],
+    ['a DNS name that looks like a list of names', () => rawCsr('a', [p9(san(generalName(2, 'a, URI:x')))])],
+    ['a directoryName', () => rawCsr('a', [p9(san(tlv(0xa4, subject([CN, 'admin']))))])],
+    ['the OCSP signing key usage', () => rawCsr('a', [p9(dns, eku('300a06082b06010505070309'))])],
+    ['a key usage with 9 unused bits', () => rawCsr('a', [p9(dns, { oid: '2.5.29.15', critical: true, value: Buffer.from('03020980', 'hex') })])],
+    ['a key usage OID with a leading zero group', () => rawCsr('a', [p9(dns, eku('300b0609802b06010505070302'))])],
   ];
   it.each(refused)('refuses %s', async (_name, make) => {
     if (!live) return;
@@ -77,8 +91,7 @@ describe('CSR policy over HTTP with the live key store', () => {
 
   it.each(['kubernetes', 'generic', 'scep'] as const)('refuses a SPIFFE ID for a %s token', async (kind) => {
     if (!live) return;
-    const eku = { oid: '2.5.29.37', critical: false, value: Buffer.from('300a06082b06010505070302', 'hex') };
-    const res = await signOverHttp(rawCsr('a', [p9(san(generalName(2, 'a.policy.test'), generalName(6, SPIFFE)), eku)]), kind);
+    const res = await signOverHttp(rawCsr('a', [p9(san(generalName(2, 'a.policy.test'), generalName(6, SPIFFE)), eku(CLIENT_AUTH))]), kind);
     expect(res.status, `signed: ${res.san}`).toBe(400);
     expect(res.body.error?.code).toBe('CSR_PROFILE_REJECTED');
   });
@@ -100,5 +113,26 @@ describe('CSR policy over HTTP with the live key store', () => {
     expect(res.status, JSON.stringify(res.body.error)).toBe(200);
     const [row] = await db.select().from(certificates).where(eq(certificates.id, res.body.id!));
     expect(JSON.parse(row.sanDns!)).toEqual(['app.policy.test']);
+  });
+
+  it('refuses a SCEP request that the gateway reads in a different way', async () => {
+    if (!live) return;
+    for (const attributes of [[p9(eku(CLIENT_AUTH)), ms(dns)], [p9(eku(CLIENT_AUTH)), p9(dns)], [ms(eku(CLIENT_AUTH))]]) {
+      expect((await signOverHttp(rawCsr('a', attributes), 'scep')).body.error?.code).toBe('CSR_PROFILE_REJECTED');
+    }
+    expect((await signOverHttp(rawCsr('a', [p9(eku(CLIENT_AUTH), dns)]), 'scep')).status).toBe(200);
+  });
+
+  it('records the whole subject and the otherName values that it signs', async () => {
+    if (!live) return;
+    const name = subject([CN, 'José, dev'], ['2.5.4.10', 'dev'], ['2.5.4.10', 'system:masters'], ['0.9.2342.19200300.100.1.1', 'root'], ['1.2.3.4', 'x']);
+    const res = await signOverHttp(rawCsr(name, [p9(san(otherName('1.3.6.1.4.1.311.20.2.3', 'admin@corp.test')))]));
+    expect(res.status, JSON.stringify(res.body.error)).toBe(200);
+    const [row] = await db.select().from(certificates).where(eq(certificates.id, res.body.id!));
+    expect(row.subjectDn).toBe('CN=José\\, dev,O=dev,O=system:masters,UID=root,1.2.3.4=x');
+    const [audit] = await db.select().from(auditLog).where(and(eq(auditLog.entityId, res.body.id!), eq(auditLog.operation, 'external.sign')));
+    expect(JSON.parse(audit.details!)).toMatchObject({ subjectDn: row.subjectDn, sanOther: ['UPN:admin@corp.test'] });
+    const caller = appRouter.createCaller(await createContext({ req: {} as FastifyRequest, res: {} as FastifyReply }));
+    expect((await caller.certificate.getById({ id: res.body.id! })).sanOther).toEqual(['UPN:admin@corp.test']);
   });
 });

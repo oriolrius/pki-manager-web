@@ -20,11 +20,17 @@ export const rawExtension = (dotted: string, value: Buffer): EncodedExtension =>
 
 export interface RawAttribute { oid: string; extensions: EncodedExtension[] }
 
-export function rawCsr(cn: string | undefined, attributes: RawAttribute[]): string {
+/** otherName with a UTF8String value, for example a Microsoft UPN. */
+export const otherName = (type: string, text: string): Buffer => tlv(0xa0, oid(type), tlv(0xa0, tlv(TAG.UTF8_STRING, Buffer.from(text))));
+/** Subject with these attributes in this order: `[type OID, value]`. */
+export const subject = (...attributes: Array<[string, string | Buffer]>): Buffer =>
+  seq(...attributes.map(([type, value]) => set(seq(oid(type), typeof value === 'string' ? tlv(TAG.UTF8_STRING, Buffer.from(value)) : value))));
+
+export function rawCsr(name: string | Buffer | undefined, attributes: RawAttribute[]): string {
   const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
   const info = seq(
     smallInteger(0),
-    cn ? encodeName({ CN: cn }) : seq(),
+    typeof name === 'string' ? encodeName({ CN: name }) : name ?? seq(),
     publicKey.export({ type: 'spki', format: 'der' }),
     tlv(0xa0, ...attributes.map((a) => seq(oid(a.oid), set(seq(...a.extensions.map(encodeExtension)))))),
   );

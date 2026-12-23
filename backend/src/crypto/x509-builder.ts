@@ -209,6 +209,8 @@ export interface ParsedCsr {
   subjectName: Buffer;
   spki: ParsedSpki;
   extensions: EncodedExtension[];
+  /** At most one extension request, and it is in the PKCS#9 attribute. */
+  plainRequest: boolean;
 }
 
 /** Public keys a CSR may carry: RSA 2048..8192 bits, ECDSA P-256 or P-384. */
@@ -247,11 +249,15 @@ export function parseCsr(der: Buffer): ParsedCsr {
   if (!nodeVerify(sig.hash, info.raw, spki.key, signature)) throw new CertificateBuildError('CSR signature is invalid');
 
   const extensions: EncodedExtension[] = [];
+  let requests = 0;
+  let microsoft = false;
   const attrs = info.children.slice(3).find((n) => n.tag === 0xa0);
   for (const attr of attrs?.children ?? []) {
     const attrOid = decodeOid(child(attr, 0, TAG.OID).value);
     if (!EXTENSION_REQUEST_OIDS.has(attrOid)) continue;
     const values = child(attr, 1, TAG.SET);
+    requests += values.children.length;
+    microsoft ||= attrOid !== '1.2.840.113549.1.9.14';
     for (const value of values.children) extensions.push(...readExtensions(value));
   }
   const seen = new Set<string>();
@@ -267,7 +273,7 @@ export function parseCsr(der: Buffer): ParsedCsr {
       }
     }
   }
-  return { subjectName, spki, extensions };
+  return { subjectName, spki, extensions, plainRequest: requests <= 1 && !microsoft };
 }
 
 // ---------------------------------------------------------------------------

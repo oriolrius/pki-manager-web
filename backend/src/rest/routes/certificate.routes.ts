@@ -506,6 +506,7 @@ export async function certificateRoutes(fastify: FastifyInstance): Promise<void>
             sanIp: { type: 'array', items: { type: 'string' }, nullable: true },
             sanEmail: { type: 'array', items: { type: 'string' }, nullable: true },
             sanUri: { type: 'array', items: { type: 'string' }, nullable: true },
+            sanOther: { type: 'array', items: { type: 'string' }, nullable: true, description: 'otherName values, for example UPN:user@example.org' },
             basicConstraints: { type: 'object', nullable: true, additionalProperties: true },
             fingerprints: {
               type: 'object',

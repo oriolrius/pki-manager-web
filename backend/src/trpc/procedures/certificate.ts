@@ -1,4 +1,4 @@
-import { uriNamesOf } from '../../crypto/csr-profile.js';
+import { specialNamesOf } from '../../crypto/csr-profile.js';
 import type { Readable } from 'node:stream';
 import { throwIfKeyStoreError } from '../key-store-errors.js';
 import { isKeyStoreUnavailable } from '../../keystore/errors.js';
@@ -313,6 +313,7 @@ export const certificateRouter = router({
         sanIp: z.array(z.string()).nullable(),
         sanEmail: z.array(z.string()).nullable(),
         sanUri: z.array(z.string()).nullable(),
+        sanOther: z.array(z.string()).nullable(),
 
         // Basic Constraints
         basicConstraints: z
@@ -547,7 +548,7 @@ export const certificateRouter = router({
         sanDns: certificate.sanDns ? JSON.parse(certificate.sanDns) : null,
         sanIp: certificate.sanIp ? JSON.parse(certificate.sanIp) : null,
         sanEmail: certificate.sanEmail ? JSON.parse(certificate.sanEmail) : null,
-        sanUri: certificate.sanUri ? JSON.parse(certificate.sanUri) : uriNamesOf(certificatePem),
+        ...specialNamesOf(certificatePem),
         basicConstraints,
         fingerprints: {
           sha256: sha256Fingerprint,

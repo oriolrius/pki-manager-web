@@ -99,6 +99,9 @@ export interface ParsedCsr {
 /** subjectAltName, keyUsage, extendedKeyUsage, basicConstraints. */
 const ALLOWED_CSR_EXTENSIONS = new Set(['2.5.29.17', '2.5.29.15', '2.5.29.37', '2.5.29.19']);
 const CLIENT_AUTH = '1.3.6.1.5.5.7.3.2';
+/** A responder certificate of the CA can declare any certificate of the CA good or revoked. */
+const OCSP_SIGNING = '1.3.6.1.5.5.7.3.9';
+const DNS_NAME = /^[A-Za-z0-9*_.-]+$/;
 
 const OID_RSA = '1.2.840.113549.1.1.1';
 const OID_EC = '1.2.840.10045.2.1';
@@ -157,18 +160,6 @@ export function parseCsrPem(csrPem: string, kind: string): ParsedCsr {
       throw new Error('CSR signature verification failed');
     }
   }
-  const fields = ['CN', 'O', 'OU', 'C', 'ST', 'L'] as const;
-  const parts: string[] = [];
-  let cn = '';
-  for (const f of fields) {
-    const attr = csr.subject.getField(f);
-    if (attr?.value) {
-      parts.push(`${f}=${attr.value}`);
-      if (f === 'CN') cn = String(attr.value);
-    }
-  }
-  const subjectDn = parts.join(',');
-
   // The policy uses the extensions that the certificate builder signs (all the extension request
   // attributes of the CSR), never the view of a second parser.
   if (profile.extensionOids.some((oid) => !ALLOWED_CSR_EXTENSIONS.has(oid))) throw new CSRProfileError('Unsupported CSR extension');
@@ -176,8 +167,11 @@ export function parseCsrPem(csrPem: string, kind: string): ParsedCsr {
   if (kind === 'scep' && (profile.extendedKeyUsage.length !== 1 || profile.extendedKeyUsage[0] !== CLIENT_AUTH)) {
     throw new CSRProfileError('SCEP requires clientAuth-only EKU');
   }
-  if (profile.sanUri.some(isSpiffeId)) throw new CSRProfileError('SPIFFE IDs are not permitted for this integration');
-  const { hasBasicConstraints, sanDns, sanIp, sanEmail, sanUri, sanOther, pem } = profile;
+  if (kind === 'scep' && !profile.plainRequest) throw new CSRProfileError('SCEP requires one PKCS#9 extension request');
+  if (profile.extendedKeyUsage.includes(OCSP_SIGNING)) throw new CSRProfileError('OCSP signing key usage is forbidden');
+  if ([profile.cn, ...profile.sanUri, ...profile.sanDns, ...profile.sanEmail].some(isSpiffeId)) throw new CSRProfileError('SPIFFE IDs are not permitted for this integration');
+  if (!profile.sanDns.every((name) => DNS_NAME.test(name))) throw new CSRProfileError('Invalid DNS name in subjectAltName');
+  const { subjectDn, cn, hasBasicConstraints, sanDns, sanIp, sanEmail, sanUri, sanOther, pem } = profile;
   return { hasBasicConstraints, subjectDn, cn, sanDns, sanIp, sanEmail, sanUri, sanOther, csrPem: pem };
 }
 

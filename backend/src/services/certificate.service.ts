@@ -5,7 +5,7 @@ import { certificates, certificateAuthorities, auditLog } from '../db/schema.js'
 import { getKMSService } from '../kms/service.js';
 import { formatDN } from '../crypto/dn.js';
 import { findForgeExtension, parseCertificate } from '../crypto/x509.js';
-import { uriNamesOf } from '../crypto/csr-profile.js';
+import { specialNamesOf } from '../crypto/csr-profile.js';
 import {
   isClientCertificateEmail,
   validateDomainName,
@@ -688,7 +688,7 @@ export class CertificateService {
       sanDns: certificate.sanDns ? JSON.parse(certificate.sanDns) : null,
       sanIp: certificate.sanIp ? JSON.parse(certificate.sanIp) : null,
       sanEmail: certificate.sanEmail ? JSON.parse(certificate.sanEmail) : null,
-      sanUri: certificate.sanUri ? JSON.parse(certificate.sanUri) : uriNamesOf(certificatePem),
+      ...specialNamesOf(certificatePem),
       basicConstraints,
       fingerprints: {
         sha256: sha256Fingerprint,
