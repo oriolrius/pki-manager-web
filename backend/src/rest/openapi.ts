@@ -102,6 +102,10 @@ No rate limiting is currently enforced. This may change in future versions.
         description: 'CA-scoped X.509 issuance, certificate status and revocation for Kubernetes, SCEP and generic integrations. Uses integrationToken, not an OIDC JWT.',
       },
       {
+        name: 'Install',
+        description: 'The public routes of the install command of Workload Identity. A one-time code is the credential.',
+      },
+      {
         name: 'Certificate Authorities',
         description: 'Manage Certificate Authorities (CAs) - create, list, revoke, and delete root CAs',
       },

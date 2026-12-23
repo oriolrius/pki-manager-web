@@ -51,8 +51,8 @@ beforeAll(async () => {
   if (!live) return;
   process.env.ALLOW_UNAUTHENTICATED_SPIFFE = 'true';
   caller = appRouter.createCaller(await createContext({ req: { ip: '192.0.2.1' } as FastifyRequest, res: {} as FastifyReply }));
-  const made = await caller.spiffe.create({ name: DOMAIN, serverAddress: 'spire.example.com', pkiUrl: 'https://pki.example.com/' });
-  token = made.token;
+  await caller.spiffe.create({ name: DOMAIN, serverAddress: 'spire.example.com', pkiUrl: 'https://pki.example.com/' });
+  token = (await caller.spiffe.renewKit({ name: DOMAIN })).token;
   const got = await caller.spiffe.get({ name: DOMAIN });
   rootId = got.caId;
   nodeId = got.nodeCaId;
@@ -197,7 +197,8 @@ describe('SPIRE upstream routes', () => {
   });
   it2('limit the signatures of one hour', async () => {
     const name = `limit-${DOMAIN}`;
-    const made = await caller.spiffe.create({ name, serverAddress: 'a', pkiUrl: 'https://pki.example.com' });
+    await caller.spiffe.create({ name, serverAddress: 'a', pkiUrl: 'https://pki.example.com' });
+    const made = await caller.spiffe.renewKit({ name });
     const { id } = await caller.spiffe.get({ name });
     const now = new Date();
     await db.insert(spiffeIntermediates).values(Array.from({ length: 30 }, () => ({ id: randomUUID(), domainId: id, serialNumber: randomUUID(), certificatePem: 'x', notBefore: now, notAfter: now, createdAt: now })));

@@ -662,7 +662,7 @@ subjectKeyIdentifier=hash
 
     const caRecord = ca[0];
     const now = new Date();
-    // `reserved`: the domain service removes the CAs of a domain that it could not complete.
+    // `reserved`: the domain service removes the CAs of a demo, or of a domain that it could not complete.
     if (caRecord.purpose !== 'general' && !reserved) throw new CaPurposeError();
 
     // Validate CA is revoked or expired (unless forceDelete is true)

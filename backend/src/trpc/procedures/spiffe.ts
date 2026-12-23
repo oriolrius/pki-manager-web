@@ -16,6 +16,7 @@ const run = async <T>(fn: () => Promise<T>): Promise<T> => {
 const svc = (ctx: Context) => ({ db: ctx.db, ipAddress: ctx.req.ip });
 const sub = (ctx: unknown) => (ctx as { user?: { sub?: string } }).user?.sub;
 const name = z.string().min(1).max(255);
+const address = z.object({ pkiUrl: z.string().min(1).max(512), pkiTlsCaPem: z.string().max(32_768).optional() });
 
 /** SPIFFE trust domains (decision-020). */
 export const spiffeRouter = router({
@@ -24,9 +25,16 @@ export const spiffeRouter = router({
   list: protectedProcedure.query(({ ctx }) => getSpiffeService().list(svc(ctx))),
   get: protectedProcedure.input(z.object({ name })).query(({ ctx, input }) => run(() => getSpiffeService().get(svc(ctx), input.name))),
   create: spiffeAdminProcedure
-    .input(z.object({ name, serverAddress: z.string().min(1).max(253), pkiUrl: z.string().min(1).max(512), pkiTlsCaPem: z.string().max(32_768).optional() }))
+    .input(address.extend({ name, serverAddress: z.string().min(1).max(253) }))
     .mutation(({ ctx, input }) => run(() => getSpiffeService().create(svc(ctx), { ...input, createdBy: sub(ctx) }))),
-  renewKit: spiffeAdminProcedure.input(z.object({ name })).mutation(({ ctx, input }) => run(() => getSpiffeService().renewKit(svc(ctx), input.name, sub(ctx)))),
+  /** A new token with its files; `archive` is the tar file in Base64. */
+  renewKit: spiffeAdminProcedure.input(z.object({ name })).mutation(({ ctx, input }) => run(async () => {
+    const kit = await getSpiffeService().renewKit(svc(ctx), input.name, sub(ctx));
+    return { ...kit, archive: kit.archive.toString('base64') };
+  })),
+  createCode: spiffeAdminProcedure.input(z.object({ name })).mutation(({ ctx, input }) => run(() => getSpiffeService().createCode(svc(ctx), input.name, sub(ctx)))),
+  createDemo: spiffeAdminProcedure.input(address).mutation(({ ctx, input }) => run(() => getSpiffeService().createDemo(svc(ctx), { ...input, createdBy: sub(ctx) }))),
+  removeDemo: spiffeAdminProcedure.input(z.object({ name })).mutation(({ ctx, input }) => run(() => getSpiffeService().removeDemo(svc(ctx), input.name))),
   revokeToken: spiffeAdminProcedure.input(z.object({ name, tokenId: z.string().uuid() }))
     .mutation(({ ctx, input }) => run(() => getSpiffeService().revokeToken(svc(ctx), input.name, input.tokenId))),
   setStatus: spiffeAdminProcedure.input(z.object({ name, status: z.enum(['active', 'stopped', 'archived']) }))
