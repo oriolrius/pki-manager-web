@@ -3,6 +3,10 @@ import { and, desc, eq, gte, inArray, like, lte, ne, notLike, or, sql, type SQL 
 import type { db as database } from '../db/client.js';
 import { auditLog } from '../db/schema.js';
 import { createAuditLog } from '../lib/audit.js';
+import { isOIDCEnabled } from '../lib/oidc.js';
+
+/** Only the admin role reads the audit log. Without OIDC there are no roles (same rule as adminProcedure). */
+export const canReadAudit = (user: { roles?: string[] } | undefined | null): boolean => !isOIDCEnabled() || user?.roles?.includes('admin') === true;
 
 /** An area of the product and the operations that belong to it (by the start of the name). */
 export const AUDIT_AREAS = {

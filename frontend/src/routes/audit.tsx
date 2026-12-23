@@ -58,13 +58,15 @@ function AuditPage() {
   // A new key makes the fields again, without the text that is not in the URL yet.
   const [resets, setResets] = useState(0);
   // Each read writes a row in the same log, so the page does not refresh by itself.
-  const query = trpc.audit.list.useQuery(auditListInput(search), { placeholderData: (previous) => previous, refetchOnWindowFocus: false });
+  const query = trpc.audit.list.useQuery(auditListInput(search), { placeholderData: (previous) => previous, refetchOnWindowFocus: false, retry: (count, e) => e.data?.code !== 'FORBIDDEN' && count < 3 });
   const set = (change: Partial<AuditSearch>) => void navigate({ search: (s) => validateAuditSearch({ ...s, page: undefined, ...change }), replace: !('page' in change) });
   const rows = query.data?.items ?? [];
   const total = query.data?.totalCount ?? 0;
   const page = search.page ?? 1;
   const pages = Math.max(1, Math.ceil(total / AUDIT_PAGE_SIZE));
   const filtered = Object.entries(search).some(([key, value]) => key !== 'page' && value !== undefined);
+
+  if (query.error?.data?.code === 'FORBIDDEN') return <p role="alert" className="py-8 text-center text-muted-foreground">Only a person with the <code>admin</code> role can read the audit log.</p>;
 
   return (
     <div className="space-y-4">
