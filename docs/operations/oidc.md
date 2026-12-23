@@ -161,7 +161,7 @@ PKI Manager uses Keycloak realm roles for authorization:
 | Role | Permissions |
 |------|-------------|
 | `user` | View CAs and certificates, issue certificates, download |
-| `admin` | All user permissions + create/revoke/delete CAs and certificates |
+| `admin` | All user permissions + create/revoke/delete CAs and certificates + read the audit log |
 
 ### How Roles Flow Through the System
 

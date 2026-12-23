@@ -7,7 +7,7 @@ status: Accepted
 ## Context
 
 <!-- SECTION:CONTEXT:BEGIN -->
-Applications that call each other need an identity. Today PKI Manager can issue a client certificate, but a person must copy the key, keep it safe and renew it. SPIFFE defines short-lived identities (`spiffe://<domain>/<name>`) and SPIRE is its reference implementation: a server that signs, and an agent on each host that recognises a program and gives it a certificate for one hour.
+Applications that call each other need an identity. Today PKI Manager can issue a client certificate, and in Kubernetes cert-manager keeps its key and renews it. In other places the application or its operator keeps the key and renews the certificate. SPIFFE defines short-lived identities (`spiffe://<domain>/<name>`) and SPIRE is its reference implementation: a server that signs, and an agent on each host that recognises a program and gives it a certificate, for one hour by default.
 
 Facts that set the choice (checked on 2026-12-23 with SPIRE 1.17.0):
 
@@ -30,7 +30,7 @@ PKI Manager becomes the **control plane** for SPIRE: it owns the root of each tr
 6. **Truth.** SPIRE is the truth for agents and rules. PKI Manager reads them on demand and keeps no copy.
 7. **Control of SPIRE.** PKI Manager can have administrator access to a SPIRE server. It is off by default and set for each domain. Without it, signing and the demo continue to work.
 8. **Installation.** `curl | sudo sh` is the main path from release 2, always with "View script" and "Download files" next to it. The code in the command works once, for 30 minutes.
-9. **No login.** When OIDC is off, the area refuses changes unless a variable permits it, as the SSH CA does.
+9. **No login.** When OIDC is off, the area refuses changes unless a variable permits it. Reads stay open, as in the rest of the UI. The SSH CA is different: it refuses reads too.
 10. **Name.** The menu shows "Workload Identity"; the SPIRE words are in small text.
 <!-- SECTION:DECISION:END -->
 
