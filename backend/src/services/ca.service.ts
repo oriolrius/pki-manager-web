@@ -17,6 +17,7 @@ export type CaPurpose = 'general' | 'spiffe_root' | 'spiffe_node';
 // Types for CA Service inputs and outputs
 export interface ListCAsParams {
   status?: 'active' | 'revoked' | 'expired';
+  purpose?: CaPurpose;
   search?: string;
   sortBy?: 'name' | 'issuedDate' | 'expiryDate';
   sortOrder?: 'asc' | 'desc';
@@ -134,6 +135,7 @@ export class CAService {
   async list(ctx: ServiceContext, params?: ListCAsParams): Promise<CAListItem[]> {
     const {
       status,
+      purpose,
       search,
       sortBy = 'issuedDate',
       sortOrder = 'desc',
@@ -160,6 +162,8 @@ export class CAService {
         conditions.push(eq(certificateAuthorities.status, status));
       }
     }
+
+    if (purpose) conditions.push(eq(certificateAuthorities.purpose, purpose));
 
     if (search) {
       const searchPattern = `%${search}%`;

@@ -205,7 +205,7 @@ function Certificates() {
   }
 
   // Fetch CAs list for lookup
-  const casQuery = trpc.ca.list.useQuery({});
+  const casQuery = trpc.ca.list.useQuery({ purpose: 'general', limit: 100 });
 
   // Create CA lookup map
   const caLookup = useMemo(() => {
