@@ -145,6 +145,11 @@ describe('Audit log page', () => {
     expect(screen.getByRole('button', { name: 'Previous page' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
     expect(next()).toEqual({});
+    h.search = { after: 'r9' };
+    view.rerender(<Page />);
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    expect(next()).toEqual({});
+    expect(h.refetch).not.toHaveBeenCalled();
   });
 
   it('can go to the older rows when the count is less than before', () => {
