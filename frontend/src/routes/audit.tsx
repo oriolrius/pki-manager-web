@@ -38,7 +38,7 @@ function ObjectLink({ operation, status, type, id, name, onFilter }: { operation
   if (!id) return <>{type}</>;
   const className = 'text-primary underline';
   // The rows of the key store can have the ID of a different object, and a deleted object has no page.
-  const page = operation.startsWith('kms.') || (status === 'success' && /\.(delete|remove)$/.test(operation)) ? undefined : type;
+  const page = operation.startsWith('kms.') || (status === 'success' && /\.(delete|bulkDelete|remove)$/.test(operation)) ? undefined : type;
   return (
     <>
       {type} <span className="break-all font-mono text-xs">{id}</span>{' '}
