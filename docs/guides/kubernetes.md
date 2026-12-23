@@ -241,7 +241,7 @@ spec:
     name: pki-manager
 ```
 
-PKI Manager needs an identity in the request: a **Common Name**, or at least one SAN (`dnsNames`, `ipAddresses`, `emailAddresses`). This example sets both.
+PKI Manager needs an identity in the request: a **Common Name**, or at least one SAN (`dnsNames`, `ipAddresses`, `emailAddresses`, `uris`). This example sets both.
 
 ```bash
 kubectl apply -f certificate.yaml
