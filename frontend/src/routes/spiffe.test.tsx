@@ -120,8 +120,8 @@ describe('New domain', () => {
     h.domain = domain(fresh);
     await act(() => h.created({ name: 'corp.example' }));
     const panel = screen.getByRole('region', { name: 'Start the identity server' });
-    expect(panel).toHaveTextContent('curl -fsSL --cacert pki-manager-tls-ca.crt https://pki.corp.example/api/v1/install/run.sh');
-    expect(panel).toHaveTextContent(/sudo sh -s -- spire-corp-example https:\/\/pki.corp.example CODE pki-manager-tls-ca.crt/);
+    expect(panel).toHaveTextContent('curl -fsSL --cacert pki-manager-tls-ca.crt \'https://pki.corp.example/api/v1/install/run.sh\'');
+    expect(panel).toHaveTextContent(/sudo sh -s -- spire-corp-example 'https:\/\/pki.corp.example' CODE pki-manager-tls-ca.crt/);
     expect(panel).toHaveTextContent(/It ends in 29:\d\d/);
     expect(screen.getByText('Waiting for the command')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Download pki-manager-tls-ca.crt' }));
@@ -248,7 +248,7 @@ describe('Demo page', () => {
     await act(() => h.demoCreated({ name: 'demo-1.test' }));
     view.rerender(<Demo />);
     const panel = screen.getByRole('region', { name: 'Start the demo' });
-    expect(panel).toHaveTextContent('sh -s -- pki-manager-demo https://pki.corp.example CODE');
+    expect(panel).toHaveTextContent('sh -s -- pki-manager-demo \'https://pki.corp.example\' CODE');
     expect(panel).not.toHaveTextContent('sudo sh');
     h.confirm.mockResolvedValue({ confirmed: true });
     fireEvent.click(screen.getByRole('button', { name: 'Remove demo' }));

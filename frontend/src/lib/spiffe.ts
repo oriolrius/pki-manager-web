@@ -28,7 +28,7 @@ export function pkiUrlProblem(text: string): string | null {
   try { url = new URL(text.trim()); } catch { return 'Write a full address, for example https://pki.corp.example'; }
   if (LOOPBACK.test(url.hostname)) return 'A container cannot reach PKI Manager on this address. Use its network name, or http://host.docker.internal:<port> for a test on one computer.';
   if (url.protocol !== 'https:' && url.hostname !== 'host.docker.internal') return 'Use https: the identity server sends its token to this address.';
-  if (!/^[A-Za-z0-9._~:/[\]-]+$/.test(url.href)) return 'Use only letters, digits and . _ ~ : / - in the address.';
+  if (!/^https?:\/\/(?:[A-Za-z0-9._~-]+|\[[0-9a-f:.]+\])(?::\d+)?\/[A-Za-z0-9._~:/-]*$/.test(url.href)) return 'Use only letters, digits and . _ ~ : / - in the address.';
   return null;
 }
 
@@ -64,5 +64,6 @@ export function installCommand(p: { kind: 'server' | 'demo'; folder: string; pki
   const { hostname, port: own, protocol } = new URL(url);
   const port = hostname === 'host.docker.internal' && (own || (protocol === 'https:' ? '443' : '80'));
   const flags = [p.privateTls && `--cacert ${TLS_CA_FILE}`, port && `--resolve host.docker.internal:${port}:127.0.0.1`].filter(Boolean).map((f) => `${f} `).join('');
-  return `curl -fsSL ${flags}${url}/api/v1/install/run.sh \\\n  | ${p.kind === 'server' ? 'sudo ' : ''}sh -s -- ${p.folder} ${url} ${p.code}${p.privateTls ? ` ${TLS_CA_FILE}` : ''}`;
+  // The quotes are for the brackets of an IPv6 address. The address itself cannot have a quote.
+  return `curl -fsSL ${flags}'${url}/api/v1/install/run.sh' \\\n  | ${p.kind === 'server' ? 'sudo ' : ''}sh -s -- ${p.folder} '${url}' ${p.code}${p.privateTls ? ` ${TLS_CA_FILE}` : ''}`;
 }

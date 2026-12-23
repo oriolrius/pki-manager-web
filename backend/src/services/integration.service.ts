@@ -175,6 +175,17 @@ export class IntegrationService {
     };
   }
 
+  /** Revokes all the SPIRE tokens of a CA, in the transaction that archives its domain. */
+  revokeSpireTokens(tx: DbTransaction, ctx: ServiceContext, caId: string): void {
+    const now = new Date();
+    const revoked = tx.update(integrations).set({ revokedAt: now, updatedAt: now })
+      .where(and(eq(integrations.caId, caId), eq(integrations.kind, 'spire'), isNull(integrations.revokedAt)))
+      .returning({ id: integrations.id, name: integrations.name }).all();
+    for (const { id, name } of revoked) {
+      tx.insert(auditLog).values({ id: randomUUID(), operation: 'integration.revoke', entityType: 'integration', entityId: id, status: 'success', details: JSON.stringify({ name }), ipAddress: ctx.ipAddress }).run();
+    }
+  }
+
   async list(ctx: ServiceContext): Promise<IntegrationListItem[]> {
     const rows = await ctx.db
       .select({

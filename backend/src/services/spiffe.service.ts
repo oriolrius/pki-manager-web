@@ -73,7 +73,7 @@ export function checkPkiUrl(text: string): string {
     throw new SpiffeError('INVALID', 'The address of PKI Manager must use HTTPS: the SPIRE server sends its token there');
   }
   // The address goes into a shell command, a script and a configuration file.
-  if (!/^[A-Za-z0-9._~:/[\]-]+$/.test(url.href)) {
+  if (!/^https?:\/\/(?:[A-Za-z0-9._~-]+|\[[0-9a-f:.]+\])(?::\d+)?\/[A-Za-z0-9._~:/-]*$/.test(url.href)) {
     throw new SpiffeError('INVALID', 'The address of PKI Manager can have only letters, digits and . _ ~ : / - (no spaces and no other characters)');
   }
   return url.href.replace(/\/+$/, '');
@@ -314,7 +314,10 @@ export class SpiffeService {
       return this.newKit(ctx, d, row.createdBy ?? undefined, (tx) => {
         const claimed = tx.update(spiffeInstallCodes).set({ usedAt: new Date(), usedIp: ctx.ipAddress ?? null })
           .where(and(eq(spiffeInstallCodes.id, row.id), isNull(spiffeInstallCodes.usedAt), isNull(spiffeInstallCodes.cancelledAt), gt(spiffeInstallCodes.expiresAt, new Date()))).run();
-        if (claimed.changes !== 1) refuse(tx.select().from(spiffeInstallCodes).where(eq(spiffeInstallCodes.id, row.id)).get() ?? { ...row, cancelledAt: new Date() });
+        if (claimed.changes !== 1) {
+          refuse(tx.select().from(spiffeInstallCodes).where(eq(spiffeInstallCodes.id, row.id)).get() ?? row);
+          throw new SpiffeError('CONFLICT', 'the code does not work now. Make a new one in PKI Manager');
+        }
       });
     });
   }
@@ -362,8 +365,8 @@ export class SpiffeService {
         const changed = tx.update(spiffeTrustDomains).set({ status, updatedAt: new Date() }).where(and(eq(spiffeTrustDomains.id, d.id), ne(spiffeTrustDomains.status, 'archived'))).run();
         if (changed.changes !== 1) throw new SpiffeError('CONFLICT', `Trust domain ${name} is archived`);
         if (status !== 'active') this.cancelCodes(tx, d.id);
+        if (status === 'archived') getIntegrationService().revokeSpireTokens(tx, ctx, d.caId);
       });
-      if (status === 'archived') for (const t of await this.activeTokens(ctx, d.caId)) await getIntegrationService().revoke(ctx, t.id, true);
     });
   }
 

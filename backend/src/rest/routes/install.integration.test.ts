@@ -37,6 +37,8 @@ beforeAll(async () => {
   app = Fastify({ trustProxy: true });
   await app.register(installRoutes, { prefix: '/' });
   base = await app.listen({ port: 0, host: '127.0.0.1' });
+  // An RSA-4096 key can take more than 10 s on a busy machine.
+  process.env.OPENBAO_TIMEOUT_MS ??= '60000';
   live = await isKmsAvailable();
   if (!live) return;
   process.env.ALLOW_UNAUTHENTICATED_SPIFFE = 'true';
