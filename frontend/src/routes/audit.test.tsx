@@ -20,7 +20,7 @@ const row = (over: object = {}) => ({
 });
 const show = (items: object[], totalCount = items.length, hasMore = totalCount > items.length) => {
   h.list.mockReturnValue({ data: { items, totalCount, hasMore }, refetch: h.refetch, isLoading: false, isError: false });
-  render(<Page />);
+  return render(<Page />);
 };
 /** The search after the last navigation. */
 const next = () => (h.navigate.mock.calls.at(-1)![0] as { search: (s: AuditSearch) => AuditSearch }).search(h.search);
@@ -130,13 +130,19 @@ describe('Audit log page', () => {
     expect(next()).toEqual({});
   });
 
-  it('goes back next to the first row, and page 2 goes back to the newest rows', () => {
+  it('goes back next to the first row, also to page 1, and Refresh gives the newest rows', () => {
     h.search = { page: 3, after: 'r0' };
-    show([row(), row({ id: 'r2' })], 102, false);
+    const view = show([row(), row({ id: 'r2' })], 102, false);
     expect(screen.getByRole('button', { name: 'Next page' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'Previous page' }));
     expect(next()).toEqual({ page: 2, before: 'r1' });
-    h.search = { page: 2, before: 'r9' };
+    h.search = { page: 2, after: 'r0' };
+    view.rerender(<Page />);
+    fireEvent.click(screen.getByRole('button', { name: 'Previous page' }));
+    expect(next()).toEqual({ before: 'r1' });
+    h.search = { before: 'r9' };
+    view.rerender(<Page />);
+    expect(screen.getByRole('button', { name: 'Previous page' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
     expect(next()).toEqual({});
   });

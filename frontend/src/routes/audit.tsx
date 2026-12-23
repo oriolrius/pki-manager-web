@@ -66,8 +66,8 @@ function AuditPage() {
   const total = query.data?.totalCount ?? 0;
   const page = search.page ?? 1;
   const pages = Math.max(page + (hasMore ? 1 : 0), Math.ceil(total / AUDIT_PAGE_SIZE));
-  // Each page starts next to a row of this one. Page 1 is always the newest rows.
-  const previous = () => set(rows.length === 0 ? { page: Math.min(page - 1, Math.ceil(total / AUDIT_PAGE_SIZE)) || 1 } : { page: page - 1, before: page > 2 ? rows[0].id : undefined });
+  // Each page starts next to a row of this one, also page 1. Refresh gives the newest rows.
+  const previous = () => set(rows.length === 0 ? { page: Math.min(page - 1, Math.ceil(total / AUDIT_PAGE_SIZE)) || 1 } : { page: page - 1, before: rows[0].id });
   const filtered = Object.entries(search).some(([key, value]) => !['page', 'after', 'before'].includes(key) && value !== undefined);
 
   if (query.error?.data?.code === 'FORBIDDEN') return <p role="alert" className="py-8 text-center text-muted-foreground">Only a person with the <code>admin</code> role can read the audit log.</p>;
@@ -142,7 +142,7 @@ function AuditPage() {
 
       {query.data && (
         <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
-          <button type="button" className="underline" disabled={query.isFetching} onClick={() => (page > 1 ? set({}) : void query.refetch())}>Refresh</button>
+          <button type="button" className="underline" disabled={query.isFetching} onClick={() => (page > 1 || search.before ? set({}) : void query.refetch())}>Refresh</button>
           <div className="flex items-center gap-2">
             <span>{total} {total === 1 ? 'row' : 'rows'}. Page {page} of {pages}</span>
             <button type="button" aria-label="Previous page" className={PAGE_BUTTON} disabled={page <= 1 || query.isPlaceholderData} onClick={previous}><ChevronLeft className="h-4 w-4" /></button>
