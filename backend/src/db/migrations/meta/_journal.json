@@ -141,6 +141,13 @@
       "when": 1795768900727,
       "tag": "0019_crl_change_generation",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1798045397752,
+      "tag": "0020_san_uri",
+      "breakpoints": true
     }
   ]
 }

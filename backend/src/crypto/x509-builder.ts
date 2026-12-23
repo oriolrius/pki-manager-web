@@ -26,6 +26,9 @@ import { OID, encodeExtension, keyIdentifier, type EncodedExtension } from './x5
 
 export class CertificateBuildError extends Error {}
 
+/** The CSR is well-formed, but it asks for something that PKI Manager does not issue. */
+export class CSRProfileError extends CertificateBuildError {}
+
 export type SigningHash = 'sha256' | 'sha384';
 
 /** Signs the DER TBS bytes; returns the X.509 signature value (RSA PKCS#1 v1.5 or ECDSA DER). */
@@ -116,11 +119,18 @@ function readSpki(node: DerNode): ParsedSpki {
   return { raw: Buffer.from(node.raw), subjectPublicKey, key };
 }
 
-/** Raw extensions of a certificate or CSR, in order. */
-function readExtensions(seqNode: DerNode): EncodedExtension[] {
+/** Object identifier of a CSR, in its one correct encoding: other readers can read another OID in the wrong ones. */
+export function exactOid(node: DerNode): string {
+  const dotted = decodeOid(node.value);
+  if (!oid(dotted).equals(Buffer.from(node.raw))) throw new CSRProfileError('Invalid object identifier');
+  return dotted;
+}
+
+/** Raw extensions of a certificate or CSR, in order. `readOid` is `exactOid` for the untrusted CSRs. */
+function readExtensions(seqNode: DerNode, readOid = (node: DerNode) => decodeOid(node.value)): EncodedExtension[] {
   if (seqNode.tag !== TAG.SEQUENCE) throw new DerError('Extensions is not a SEQUENCE');
   return seqNode.children.map((ext) => {
-    const extOid = decodeOid(child(ext, 0, TAG.OID).value);
+    const extOid = readOid(child(ext, 0, TAG.OID));
     let critical = false;
     let valueNode = child(ext, 1);
     if (valueNode.tag === TAG.BOOLEAN) {
@@ -206,6 +216,8 @@ export interface ParsedCsr {
   subjectName: Buffer;
   spki: ParsedSpki;
   extensions: EncodedExtension[];
+  /** At most one extension request attribute, and it is the PKCS#9 one. */
+  plainRequest: boolean;
 }
 
 /** Public keys a CSR may carry: RSA 2048..8192 bits, ECDSA P-256 or P-384. */
@@ -230,6 +242,7 @@ export function assertSupportedSubjectKey(key: KeyObject): void {
 export function parseCsr(der: Buffer): ParsedCsr {
   const csr = parseDer(der);
   const info = child(csr, 0, TAG.SEQUENCE);
+  if (csr.children.length !== 3 || info.children.length > 4) throw new CertificateBuildError('the CSR has unexpected fields');
   const sigAlgOid = decodeOid(child(child(csr, 1, TAG.SEQUENCE), 0, TAG.OID).value);
   const signature = bitStringBytes(child(csr, 2, TAG.BIT_STRING));
   const version = child(info, 0, TAG.INTEGER);
@@ -244,25 +257,32 @@ export function parseCsr(der: Buffer): ParsedCsr {
   if (!nodeVerify(sig.hash, info.raw, spki.key, signature)) throw new CertificateBuildError('CSR signature is invalid');
 
   const extensions: EncodedExtension[] = [];
-  const attrs = info.children.slice(3).find((n) => n.tag === 0xa0);
-  for (const attr of attrs?.children ?? []) {
-    const attrOid = decodeOid(child(attr, 0, TAG.OID).value);
+  let requests = 0;
+  let microsoft = false;
+  for (const attr of info.children.length === 4 ? child(info, 3, 0xa0).children : []) {
+    const attrOid = exactOid(child(attr, 0, TAG.OID));
     if (!EXTENSION_REQUEST_OIDS.has(attrOid)) continue;
     const values = child(attr, 1, TAG.SET);
-    for (const value of values.children) extensions.push(...readExtensions(value));
+    // RFC 2985: this attribute has one value. Other readers use only the first attribute or value.
+    if (attr.children.length !== 2 || values.children.length !== 1) throw new CSRProfileError('An extension request must have one value');
+    requests += 1;
+    microsoft ||= attrOid !== '1.2.840.113549.1.9.14';
+    extensions.push(...readExtensions(values.children[0], exactOid));
   }
   const seen = new Set<string>();
   for (const ext of extensions) {
-    if (seen.has(ext.oid)) throw new CertificateBuildError(`CSR requests extension ${ext.oid} more than once`);
+    if (seen.has(ext.oid)) throw new CSRProfileError(`CSR requests extension ${ext.oid} more than once`);
     seen.add(ext.oid);
     if (ext.oid === OID.basicConstraints) {
-      const bc = parseDer(ext.value);
-      if (bc.children[0]?.tag === TAG.BOOLEAN && bc.children[0].value[0] === 0xff) {
-        throw new CertificateBuildError('CSR requests CA:TRUE');
+      // Only the two encodings of CA:FALSE. OpenSSL reads each non-zero BOOLEAN as TRUE, so a
+      // test for 0xff alone lets a CA request pass.
+      const bc = ext.value.toString('hex');
+      if (bc !== '3000' && bc !== '3003010100') {
+        throw new CSRProfileError('CSR requests CA:TRUE or a path length');
       }
     }
   }
-  return { subjectName, spki, extensions };
+  return { subjectName, spki, extensions, plainRequest: requests <= 1 && !microsoft };
 }
 
 // ---------------------------------------------------------------------------
@@ -326,6 +346,9 @@ export async function buildCertificate(input: BuildCertificateInput): Promise<Bu
     if (seen.has(ext.oid)) throw new CertificateBuildError(`extension ${ext.oid} appears more than once`);
     seen.add(ext.oid);
   }
+  // RFC 5280 4.2.1.6: with an empty subject, the names in subjectAltName are the only identity, and it is critical.
+  const emptySubject = input.subjectName.equals(seq());
+  const extensions = input.extensions.map((e) => (emptySubject && e.oid === OID.subjectAltName ? { ...e, critical: true } : e));
   const tbs = seq(
     explicit(0, smallInteger(2)),
     unsignedInteger(input.serial),
@@ -334,7 +357,7 @@ export async function buildCertificate(input: BuildCertificateInput): Promise<Bu
     seq(time(input.notBefore), time(input.notAfter)),
     input.subjectName,
     input.spki,
-    ...(input.extensions.length > 0 ? [explicit(3, seq(...input.extensions.map(encodeExtension)))] : []),
+    ...(extensions.length > 0 ? [explicit(3, seq(...extensions.map(encodeExtension)))] : []),
   );
   const signature = await input.signer(tbs, alg.hash);
   if (alg.keyType === 'ec') assertEcdsaDerSignature(signature);

@@ -102,6 +102,9 @@ function makeOpensslCsr(curve: 'prime256v1' | 'secp384r1', opts: { subj: string;
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
+/** The route signs the CSR in a canonical PEM form: compare the content, not the line ends. */
+const pemBody = (pem: string) => pem.replace(/\s/g, '');
+
 describe('External /sign wiring (KMS certify)', () => {
   let app: FastifyInstance;
   const caId = randomUUID();
@@ -212,7 +215,7 @@ describe('External /sign wiring (KMS certify)', () => {
     const arg = signCertificate.mock.calls[0][0];
     expect(arg.preserveCsrKey).toBe(true);
     expect(arg.issuerCertificateId).toBe(CA_KMS_CERT_ID);
-    expect(arg.csr).toBe(csrPem);
+    expect(pemBody(arg.csr)).toBe(pemBody(csrPem));
     expect(arg.x509Extensions).toContain('CA:FALSE');
 
     // DB row: k8s source, KMS cert id stored, no leaf key
@@ -302,7 +305,7 @@ describe('External /sign wiring (KMS certify)', () => {
     const csrPem = makeOpensslCsr(curve, { subj: '/CN=ec.example/O=Acme/C=ES', san: 'DNS:ec.example,IP:10.0.0.1' });
     const res = await postSign({ csrPem, requestUid: randomUUID() });
     expect(res.statusCode, res.body).toBe(200);
-    expect(signCertificate.mock.calls[0][0].csr).toBe(csrPem);
+    expect(pemBody(signCertificate.mock.calls[0][0].csr)).toBe(pemBody(csrPem));
     const [row] = await db.select().from(certificates).where(eq(certificates.caId, caId));
     expect(row.subjectDn).toBe('CN=ec.example,O=Acme,C=ES');
     expect(JSON.parse(row.sanDns!)).toEqual(['ec.example']);

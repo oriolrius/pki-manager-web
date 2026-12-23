@@ -254,8 +254,9 @@ Other rejections that were run, all `400`:
 ### Where the rejection is logged
 
 Each rejected request writes an `external.reject` row in the audit log, with the route, the
-HTTP status, and the integration id. It never stores the token or the CSR. The UI has no audit
-page in this release, so read it through the API with an admin token:
+HTTP status, and the integration id. It never stores the token or the CSR. See it in the web UI
+(**Operations**, **Audit log**, area **Integrations**), or read it through the API. Both need the
+`admin` role:
 
 ```bash
 # $ADMIN is a management token; the demo prints one with: site/demo/demo.sh token

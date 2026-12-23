@@ -1,121 +1,24 @@
 import type { SQL } from 'drizzle-orm';
-import { router, protectedProcedure } from '../init.js';
+import { TRPCError } from '@trpc/server';
+import { router, protectedProcedure, adminProcedure } from '../init.js';
 import { listAuditLogSchema, generateReportSchema } from '../schemas.js';
 import { auditLog, certificates } from '../../db/schema.js';
-import { eq, and, gte, lte, sql, desc } from 'drizzle-orm';
+import { eq, and, gte, lte, desc } from 'drizzle-orm';
 import { createAuditLog } from '../../lib/audit.js';
+import { canReadAudit, listAuditLog } from '../../services/audit.service.js';
 import { createHash } from 'crypto';
 
 export const auditRouter = router({
-  list: protectedProcedure
+  list: adminProcedure
     .input(listAuditLogSchema)
-    .query(async ({ ctx, input }) => {
-      const params = input || {
-        limit: 100,
-        offset: 0,
-      };
-
-      // Build WHERE conditions
-      const conditions: SQL[] = [];
-
-      // Filter by operation
-      if (params.operation) {
-        conditions.push(eq(auditLog.operation, params.operation));
-      }
-
-      // Filter by entity type
-      if (params.entityType) {
-        conditions.push(eq(auditLog.entityType, params.entityType));
-      }
-
-      // Filter by entity ID
-      if (params.entityId) {
-        conditions.push(eq(auditLog.entityId, params.entityId));
-      }
-
-      // Filter by status
-      if (params.status) {
-        conditions.push(eq(auditLog.status, params.status));
-      }
-
-      // Filter by date range
-      if (params.startDate) {
-        conditions.push(gte(auditLog.timestamp, new Date(params.startDate * 1000)));
-      }
-
-      if (params.endDate) {
-        conditions.push(lte(auditLog.timestamp, new Date(params.endDate * 1000)));
-      }
-
-      // Build the WHERE clause
-      const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
-
-      // Get total count
-      const countResult = await ctx.db
-        .select({ count: sql<number>`count(*)` })
-        .from(auditLog)
-        .where(whereClause);
-      const totalCount = Number(countResult[0]?.count || 0);
-
-      // Query audit logs with pagination (most recent first)
-      const logs = await ctx.db
-        .select()
-        .from(auditLog)
-        .where(whereClause)
-        .orderBy(desc(auditLog.timestamp))
-        .limit(params.limit)
-        .offset(params.offset);
-
-      // Parse details JSON for each log entry
-      const formattedLogs = logs.map((log) => ({
-        id: log.id,
-        timestamp: log.timestamp.toISOString(),
-        operation: log.operation,
-        entityType: log.entityType,
-        entityId: log.entityId,
-        ipAddress: log.ipAddress,
-        status: log.status,
-        details: log.details ? JSON.parse(log.details) : null,
-        kmsOperationId: log.kmsOperationId,
-        actorType: log.actorType,
-        actorId: log.actorId,
-        actorName: log.actorName,
-      }));
-
-      // Create audit log entry for this query (non-blocking)
-      createAuditLog({
-        db: ctx.db,
-        operation: 'audit.list',
-        entityType: 'audit',
-        status: 'success',
-        details: {
-          filters: {
-            operation: params.operation,
-            entityType: params.entityType,
-            entityId: params.entityId,
-            status: params.status,
-            startDate: params.startDate,
-            endDate: params.endDate,
-          },
-          resultCount: formattedLogs.length,
-        },
-        ipAddress: ctx.req.ip,
-      }).catch(() => {
-        // Ignore audit log errors to prevent recursion
-      });
-
-      return {
-        items: formattedLogs,
-        totalCount,
-        limit: params.limit,
-        offset: params.offset,
-      };
-    }),
+    .query(({ ctx, input }) => listAuditLog(ctx.db, input ?? {}, ctx.req.ip)),
 
   generateReport: protectedProcedure
     .input(generateReportSchema)
     .mutation(async ({ ctx, input }) => {
       const { reportType, format, caId, startDate, endDate } = input;
+      // This report is made from the audit log.
+      if (reportType === 'ca_operations' && !canReadAudit(ctx.user)) throw new TRPCError({ code: 'FORBIDDEN', message: 'Admin role required' });
 
       // Build date filter conditions
       const dateConditions: SQL[] = [];

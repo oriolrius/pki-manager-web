@@ -247,7 +247,7 @@ export class X509KeyStoreService {
     let links: { privateKeyId?: string; publicKeyId?: string } = {};
     let requested: EncodedExtension[] = [];
     if (o.csr) {
-      const csr = parseCsr(pemToDer(o.csr, /-----BEGIN (?:NEW )?CERTIFICATE REQUEST-----([\s\S]+?)-----END (?:NEW )?CERTIFICATE REQUEST-----/));
+      const csr = parseCsr(pemToDer(o.csr, /-----BEGIN (?:NEW )?CERTIFICATE REQUEST-----([^-]+)-----END (?:NEW )?CERTIFICATE REQUEST-----/));
       subjectName = csr.subjectName;
       spki = csr.spki.raw;
       subjectPublicKey = csr.spki.key;

@@ -474,17 +474,11 @@ test.describe('Production E2E - Admin Role Tests', () => {
     expect(bodyText).not.toContain('FORBIDDEN');
   });
 
-  test('Admin can access audit logs', async ({ page }) => {
+  test('Admin can read the audit log', async ({ page }) => {
     await loginAsAdmin(page);
-
-    // Navigate to audit logs if link exists
-    const auditLink = page.getByRole('link', { name: /audit/i });
-    if (await auditLink.isVisible()) {
-      await auditLink.click();
-      await page.waitForTimeout(2000);
-      const bodyText = await page.textContent('body');
-      expect(bodyText).not.toContain('FORBIDDEN');
-    }
+    await page.goto(`${FRONTEND_URL}/audit`);
+    await expect(page.getByRole('heading', { name: 'Audit log' })).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole('button', { name: 'Refresh' })).toBeVisible({ timeout: 15000 });
   });
 });
 
@@ -692,18 +686,10 @@ test.describe('Production E2E - User Role Tests', () => {
     }
   });
 
-  test('User can access audit logs (view only)', async ({ page }) => {
+  test('User CANNOT read the audit log (requires admin)', async ({ page }) => {
     await loginAsUser(page);
-
-    // Navigate to audit logs if link exists
-    const auditLink = page.getByRole('link', { name: /audit/i });
-    if (await auditLink.isVisible()) {
-      await auditLink.click();
-      await page.waitForTimeout(2000);
-      // Should be able to view audit logs
-      const bodyText = await page.textContent('body');
-      expect(bodyText).not.toContain('FORBIDDEN');
-    }
+    await page.goto(`${FRONTEND_URL}/audit`);
+    await expect(page.getByText('Only a person with the admin role can read the audit log.')).toBeVisible({ timeout: 15000 });
   });
 
   test('User can use global search', async ({ page }) => {
