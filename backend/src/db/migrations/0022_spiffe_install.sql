@@ -13,4 +13,5 @@ CREATE TABLE `spiffe_install_codes` (
 --> statement-breakpoint
 CREATE UNIQUE INDEX `spiffe_install_codes_code_hash_unique` ON `spiffe_install_codes` (`code_hash`);--> statement-breakpoint
 CREATE INDEX `idx_spiffe_install_codes_domain` ON `spiffe_install_codes` (`domain_id`,`created_at`);--> statement-breakpoint
-ALTER TABLE `spiffe_trust_domains` ADD `demo` integer DEFAULT false NOT NULL;
+ALTER TABLE `spiffe_trust_domains` ADD `demo` integer DEFAULT false NOT NULL;--> statement-breakpoint
+CREATE UNIQUE INDEX `uq_spiffe_trust_domains_demo` ON `spiffe_trust_domains` (`demo`) WHERE demo = 1;

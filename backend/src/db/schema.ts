@@ -177,7 +177,10 @@ export const spiffeTrustDomains = sqliteTable('spiffe_trust_domains', {
   pkiTlsCaPem: text('pki_tls_ca_pem'),
   createdAt: integer('created_at', { mode: 'timestamp' }).notNull().default(sql`(unixepoch())`),
   updatedAt: integer('updated_at', { mode: 'timestamp' }).notNull().default(sql`(unixepoch())`),
-});
+}, (table) => [
+  // One demo at a time, also when two people start it together.
+  uniqueIndex('uq_spiffe_trust_domains_demo').on(table.demo).where(sql`demo = 1`),
+]);
 
 // Each intermediate CA that a domain root signed for a SPIRE server.
 export const spiffeIntermediates = sqliteTable('spiffe_intermediates', {

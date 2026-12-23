@@ -143,7 +143,11 @@ describe('install codes', () => {
 
 describe('demo domain', () => {
   it2('exists one time, and its removal deletes the CAs, the keys and the tokens', async () => {
-    const { name } = await caller.spiffe.createDemo({ pkiUrl: 'https://pki.example.com' });
+    const both = await Promise.allSettled([1, 2].map(() => caller.spiffe.createDemo({ pkiUrl: 'https://pki.example.com' })));
+    expect(both.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    expect(String((both.find((r) => r.status === 'rejected') as PromiseRejectedResult).reason)).toContain('demo already');
+    const [{ name }] = await db.select().from(spiffeTrustDomains).where(eq(spiffeTrustDomains.demo, true));
+    expect((await db.select().from(certificateAuthorities)).filter((c) => c.subjectDn.includes('O=demo-'))).toHaveLength(2);
     await expect(caller.spiffe.createDemo({ pkiUrl: 'https://pki.example.com' })).rejects.toThrow(/demo already/);
     const { code } = await caller.spiffe.createCode({ name });
     const res = await redeem(code);
@@ -174,14 +178,14 @@ describe('scripts', () => {
     expect(await res.text()).toBe(INSTALL_SCRIPT);
     const lines = INSTALL_SCRIPT.trimEnd().split('\n');
     expect(lines.at(-1)).toBe('main "$@" </dev/null');
-    expect(run(lines.slice(0, -1).join('\n'), ['server', 'https://a', 'c'])).toEqual({ code: 0, out: '' });
+    expect(run(lines.slice(0, -1).join('\n'), ['spire-a', 'https://a', 'c'])).toEqual({ code: 0, out: '' });
   });
 
   it('run.sh refuses wrong words before it does any work', () => {
     expect(run(INSTALL_SCRIPT, []).out).toContain('use: sh run.sh');
-    expect(run(INSTALL_SCRIPT, ['other', 'https://a', 'c']).out).toContain('server or demo');
-    expect(run(INSTALL_SCRIPT, ['server', 'http://pki.example.com', 'c']).out).toContain('https://');
-    expect(run(INSTALL_SCRIPT, ['server', 'https://a', 'c', '/no/such/file']).out).toContain('cannot read the CA file');
+    expect(run(INSTALL_SCRIPT, ['other', 'https://a', 'c']).out).toContain('must be the folder');
+    expect(run(INSTALL_SCRIPT, ['spire-a', 'http://pki.example.com', 'c']).out).toContain('https://');
+    expect(run(INSTALL_SCRIPT, ['spire-a', 'https://a', 'c', '/no/such/file']).out).toContain('cannot read the CA file');
   });
 
   it('the demo refuses a port that is not a number, and runs nothing from it', () => {
@@ -205,6 +209,15 @@ describe('scripts', () => {
     expect(resolve('https://host.docker.internal:8443/base/1')).toContain('host.docker.internal:8443:127.0.0.1');
     expect(resolve('https://host.docker.internal')).toContain('host.docker.internal:443:127.0.0.1');
     expect(resolve('https://pki.example.com:8443')).not.toContain('--resolve');
+  });
+
+  it('a server of a different domain on port 8081 stops the script before it uses the code', () => {
+    const start = INSTALL_SCRIPT.indexOf('  elif ! port_is_free 8081'), end = INSTALL_SCRIPT.indexOf('  call -f -o /dev/null');
+    const check = (project: string) => execFileSync('sh', ['-c', `die() { echo "STOP $*"; exit 0; }; port_is_free() { return 1; }
+docker() { case "$*" in *"compose.project=spire-corp-example"*) echo id;; esac; }
+FOLDER=$1; if false; then :\n${INSTALL_SCRIPT.slice(start, end)}\necho GO`, 'sh', project]).toString().trim();
+    expect(check('spire-corp-example')).toBe('GO');
+    expect(check('spire-other')).toContain('STOP port 8081');
   });
 
   it('the demo has no secret except the token file, and no text of the template stays', () => {

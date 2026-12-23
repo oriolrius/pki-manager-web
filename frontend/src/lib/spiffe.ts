@@ -59,10 +59,10 @@ export const addressInput = (a: PkiAddress) => ({ pkiUrl: a.pkiUrl, pkiTlsCaPem:
 export const TLS_CA_FILE = 'pki-manager-tls-ca.crt';
 
 /** The one command. The demo needs no root, only a user that can use Docker. */
-export function installCommand(p: { kind: 'server' | 'demo'; pkiUrl: string; privateTls: boolean; code: string }): string {
+export function installCommand(p: { kind: 'server' | 'demo'; folder: string; pkiUrl: string; privateTls: boolean; code: string }): string {
   const url = p.pkiUrl.replace(/\/+$/, '');
   const { hostname, port: own, protocol } = new URL(url);
   const port = hostname === 'host.docker.internal' && (own || (protocol === 'https:' ? '443' : '80'));
   const flags = [p.privateTls && `--cacert ${TLS_CA_FILE}`, port && `--resolve host.docker.internal:${port}:127.0.0.1`].filter(Boolean).map((f) => `${f} `).join('');
-  return `curl -fsSL ${flags}${url}/api/v1/install/run.sh \\\n  | ${p.kind === 'server' ? 'sudo ' : ''}sh -s -- ${p.kind} ${url} ${p.code}${p.privateTls ? ` ${TLS_CA_FILE}` : ''}`;
+  return `curl -fsSL ${flags}${url}/api/v1/install/run.sh \\\n  | ${p.kind === 'server' ? 'sudo ' : ''}sh -s -- ${p.folder} ${url} ${p.code}${p.privateTls ? ` ${TLS_CA_FILE}` : ''}`;
 }

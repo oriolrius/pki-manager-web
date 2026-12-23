@@ -6,7 +6,7 @@ import { getApiUrl } from '@/lib/config';
 import { dateTime, installCommand, saveBlob, TLS_CA_FILE } from '@/lib/spiffe';
 import { trpc } from '@/lib/trpc';
 
-export interface InstallCode { code: string; expiresAt: string }
+export interface InstallCode { id: string; code: string; expiresAt: string }
 interface Kit { files: { path: string; content: string; mode: number }[]; folder: string }
 
 const BUTTON = 'inline-flex min-h-9 items-center gap-2 rounded-md border px-3 py-1.5 text-sm font-medium hover:bg-muted disabled:opacity-50';
@@ -37,10 +37,11 @@ function useCountdown(until: string | undefined): number {
 export function InstallPanel({ domain, kind, initialCode, running = false, disabled = false }: { domain: string; kind: 'server' | 'demo'; initialCode?: InstallCode; running?: boolean; disabled?: boolean }) {
   const utils = trpc.useUtils();
   const [code, setCode] = useState<InstallCode | undefined>(initialCode);
+  const [since, setSince] = useState(() => Date.now());
   const [kit, setKit] = useState<Kit | null>(null);
   const [script, setScript] = useState<string | null>(null);
   const query = trpc.spiffe.get.useQuery({ name: domain }, { refetchInterval: 3000 });
-  const newCode = trpc.spiffe.createCode.useMutation({ onSuccess: (data) => { setCode(data); setKit(null); void utils.spiffe.get.invalidate({ name: domain }); } });
+  const newCode = trpc.spiffe.createCode.useMutation({ onSuccess: (data) => { setCode(data); setSince(Date.now()); setKit(null); void utils.spiffe.get.invalidate({ name: domain }); } });
   const download = trpc.spiffe.renewKit.useMutation({
     onSuccess: (data) => {
       setKit({ files: data.files, folder: data.folder });
@@ -51,7 +52,10 @@ export function InstallPanel({ domain, kind, initialCode, running = false, disab
   });
   const seconds = useCountdown(code?.expiresAt);
   const d = query.data;
-  const used = code && d?.code?.expiresAt === code.expiresAt ? d.code.usedAt : null;
+  const own = code && d?.code?.id === code.id ? d.code : null;
+  const used = own?.usedAt ?? null;
+  // Another tab or person made a command or a download. An answer from before this code says nothing.
+  const replaced = Boolean(code && d?.code && !used && (own ? own.cancelled : query.dataUpdatedAt > since));
   const signed = d?.intermediates[0];
   const failed = signed ? undefined : d?.activity.find((a) => a.operation === 'spiffe.intermediate.sign' && a.status === 'failure');
   const error = newCode.error ?? download.error;
@@ -72,7 +76,7 @@ export function InstallPanel({ domain, kind, initialCode, running = false, disab
         </p>
       </div>
 
-      {code && !kit && (used || seconds > 0 ? (
+      {code && !kit && (replaced ? <Callout tone="warn">This command does not work now: a newer command, a download or a stop of the domain cancelled it.</Callout> : used || seconds > 0 ? (
         <>
           {d?.pkiTlsCaPem && (
             <Callout title="First, copy the CA file to that machine">
@@ -80,7 +84,7 @@ export function InstallPanel({ domain, kind, initialCode, running = false, disab
               <button type="button" className="underline" onClick={() => saveBlob(d.pkiTlsCaPem!, 'application/x-pem-file', TLS_CA_FILE)}>Download {TLS_CA_FILE}</button>
             </Callout>
           )}
-          {d && <ConfigSnippet content={installCommand({ kind, pkiUrl: d.pkiUrl, privateTls: Boolean(d.pkiTlsCaPem), code: code.code })} language="shell" />}
+          {d && <ConfigSnippet content={installCommand({ kind, folder: d.folder, pkiUrl: d.pkiUrl, privateTls: Boolean(d.pkiTlsCaPem), code: code.code })} language="shell" />}
           {!used && <p className="text-xs text-muted-foreground">The code works one time. It ends in {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}.</p>}
         </>
       ) : <Callout tone="warn">The code ended. Make a new command.</Callout>)}
@@ -99,7 +103,7 @@ export function InstallPanel({ domain, kind, initialCode, running = false, disab
       )}
 
       <div className="flex flex-wrap gap-2">
-        {(!code || kit || (!used && seconds === 0)) && <button type="button" disabled={disabled || newCode.isPending} className={BUTTON} onClick={() => newCode.mutate({ name: domain })}>{code || kit ? 'New command' : 'Make the command'}</button>}
+        {(!code || kit || replaced || (!used && seconds === 0)) && <button type="button" disabled={disabled || newCode.isPending} className={BUTTON} onClick={() => newCode.mutate({ name: domain })}>{code || kit ? 'New command' : 'Make the command'}</button>}
         <button type="button" className={BUTTON} aria-expanded={script !== null} onClick={() => void viewScript()}><FileText className="h-4 w-4" />{script === null ? 'View script' : 'Hide script'}</button>
         {!used && !kit && <button type="button" disabled={disabled || download.isPending} className={BUTTON} onClick={() => download.mutate({ name: domain })}><Download className="h-4 w-4" />Download files</button>}
       </div>
@@ -108,7 +112,7 @@ export function InstallPanel({ domain, kind, initialCode, running = false, disab
 
       {running ? (
         <Callout>The identity server uses the new token at its next renewal. Until then, the new token shows “never” as its last use, and that is correct. Revoke the old token only after the server has the new files.</Callout>
-      ) : (code || kit) && (
+      ) : ((code && !replaced) || kit) && (
         <ol role="status" className="space-y-1 text-sm">
           {code && <Step done={Boolean(used)}>{used ? <>The code was used{d?.code?.usedFrom ? ` from ${d.code.usedFrom}` : ''}</> : 'Waiting for the command'}</Step>}
           {failed

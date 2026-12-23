@@ -72,10 +72,10 @@ The page shows one command. Run it on the machine of the identity server:
 
 ```bash
 curl -fsSL https://pki.corp.example/api/v1/install/run.sh \
-  | sudo sh -s -- server https://pki.corp.example 3pXq...
+  | sudo sh -s -- spire-corp-example https://pki.corp.example 3pXq...
 ```
 
-The last word is a code. It works one time, for 30 minutes, and PKI Manager stores only its hash. A
+The first word after `--` is the folder of this server. The last word is a code. It works one time, for 30 minutes, and PKI Manager stores only its hash. A
 new command or a download cancels the older code. The page changes by itself when a machine uses the
 code, and when the root signs the intermediate CA.
 

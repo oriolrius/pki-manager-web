@@ -165,7 +165,9 @@ export class SpiffeService {
         for (const caId of made) await getCAService().delete(ctx, { id: caId, destroyKey: true, forceDelete: true }, true).catch((e) => logger.warn({ caId, error: e }, 'CA of an incomplete trust domain was not removed'));
         // Another request made the same name while the keys were in work.
         const [now] = await ctx.db.select({ id: spiffeTrustDomains.id }).from(spiffeTrustDomains).where(eq(spiffeTrustDomains.name, name)).limit(1);
-        throw now ? new SpiffeError('CONFLICT', `Trust domain ${name} exists already`) : error;
+        if (now) throw new SpiffeError('CONFLICT', `Trust domain ${name} exists already`);
+        if (p.demo) await this.assertNoDemo(ctx);
+        throw error;
       }
       logger.info({ domainId: id, name }, 'SPIFFE trust domain created');
       return { id, name };
@@ -215,7 +217,8 @@ export class SpiffeService {
     return {
       ...summary,
       pkiTlsCaPem: d.pkiTlsCaPem,
-      code: code ? { expiresAt: code.expiresAt.toISOString(), usedAt: code.usedAt?.toISOString() ?? null, usedFrom: code.usedIp, cancelled: code.cancelledAt !== null } : null,
+      folder: d.demo ? DEMO_FOLDER : folderOf(d.name),
+      code: code ? { id: code.id, expiresAt: code.expiresAt.toISOString(), usedAt: code.usedAt?.toISOString() ?? null, usedFrom: code.usedIp, cancelled: code.cancelledAt !== null } : null,
       rootPem,
       rootNotAfter: new Date(new X509Certificate(rootPem).validTo).toISOString(),
       tokens: tokens.map((t) => ({ id: t.id, tokenPrefix: t.tokenPrefix, lastSeen: t.lastSeen?.toISOString() ?? null, createdAt: t.createdAt.toISOString() })),
@@ -262,19 +265,20 @@ export class SpiffeService {
    * A code for the install command: 128 random bits, one use, 30 minutes. Only its hash is stored.
    * A new code cancels the code before it.
    */
-  async createCode(ctx: ServiceContext, name: string, createdBy?: string): Promise<{ code: string; expiresAt: string }> {
+  async createCode(ctx: ServiceContext, name: string, createdBy?: string): Promise<{ id: string; code: string; expiresAt: string }> {
     const d = await this.byName(ctx, name);
     return this.audited(ctx, 'spiffe.code.create', d.id, { name }, async () => {
+      const id = randomUUID();
       const code = randomBytes(16).toString('base64url');
       const now = new Date();
-      // Whole seconds, as SQLite stores them: the page compares this value with the one of `get`.
+      // Whole seconds, as SQLite stores them.
       const expiresAt = new Date((Math.floor(now.getTime() / 1000) + CODE_MINUTES * 60) * 1000);
       ctx.db.transaction((tx) => {
         this.assertRoomForToken(tx, d.id);
         this.cancelCodes(tx, d.id);
-        tx.insert(spiffeInstallCodes).values({ id: randomUUID(), domainId: d.id, codeHash: hashCode(code), createdBy: createdBy ?? null, createdAt: now, expiresAt }).run();
+        tx.insert(spiffeInstallCodes).values({ id, domainId: d.id, codeHash: hashCode(code), createdBy: createdBy ?? null, createdAt: now, expiresAt }).run();
       });
-      return { code, expiresAt: expiresAt.toISOString() };
+      return { id, code, expiresAt: expiresAt.toISOString() };
     });
   }
 
@@ -315,10 +319,14 @@ export class SpiffeService {
     });
   }
 
-  /** The demo has its own domain. One at a time, because its name on a machine is fixed too. */
-  async createDemo(ctx: ServiceContext, p: { pkiUrl: string; pkiTlsCaPem?: string; createdBy?: string }): Promise<{ id: string; name: string }> {
+  private async assertNoDemo(ctx: ServiceContext): Promise<void> {
     const [other] = await ctx.db.select({ name: spiffeTrustDomains.name }).from(spiffeTrustDomains).where(eq(spiffeTrustDomains.demo, true)).limit(1);
     if (other) throw new SpiffeError('CONFLICT', 'There is a demo already. Remove it first');
+  }
+
+  /** The demo has its own domain. One at a time, because its name on a machine is fixed too. */
+  async createDemo(ctx: ServiceContext, p: { pkiUrl: string; pkiTlsCaPem?: string; createdBy?: string }): Promise<{ id: string; name: string }> {
+    await this.assertNoDemo(ctx);
     return this.create(ctx, { ...p, name: `demo-${randomBytes(3).toString('hex')}.test`, serverAddress: 'spire-server', demo: true });
   }
 

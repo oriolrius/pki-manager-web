@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "bd4298df-df44-4ccb-b960-f3922a5a04e2",
+  "id": "f39d1e30-9cde-474b-a104-5d929c04e309",
   "prevId": "5c43d96b-c2d6-4db2-bd93-d065db2acd29",
   "tables": {
     "audit_log": {
@@ -1666,6 +1666,14 @@
             "node_ca_id"
           ],
           "isUnique": true
+        },
+        "uq_spiffe_trust_domains_demo": {
+          "name": "uq_spiffe_trust_domains_demo",
+          "columns": [
+            "demo"
+          ],
+          "isUnique": true,
+          "where": "demo = 1"
         }
       },
       "foreignKeys": {

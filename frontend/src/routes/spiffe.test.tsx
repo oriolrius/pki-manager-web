@@ -3,7 +3,7 @@ import type { ComponentType, ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
-  list: [] as unknown[], domain: undefined as unknown, error: null as unknown, changesAllowed: true,
+  list: [] as unknown[], domain: undefined as unknown, error: null as unknown, changesAllowed: true, updatedAt: Infinity,
   activity: vi.fn(), create: vi.fn(), createCode: vi.fn(), createDemo: vi.fn(), removeDemo: vi.fn(), renewKit: vi.fn(), revokeToken: vi.fn(), setStatus: vi.fn(), confirm: vi.fn(), toastError: vi.fn(), saveBlob: vi.fn(),
   created: undefined as unknown as (data: unknown) => Promise<void>, demoCreated: undefined as unknown as (data: unknown) => Promise<void>,
 }));
@@ -22,7 +22,7 @@ vi.mock('@/lib/trpc', () => {
     spiffe: {
       policy: { useQuery: () => ({ data: { changesAllowed: h.changesAllowed } }) },
       list: { useQuery: () => ({ data: h.list }) },
-      get: { useQuery: () => ({ data: h.domain, error: h.error, isError: Boolean(h.error) }) },
+      get: { useQuery: () => ({ data: h.domain, dataUpdatedAt: h.updatedAt, error: h.error, isError: Boolean(h.error) }) },
       create: { useMutation: (o: { onSuccess: (data: unknown) => Promise<void> }) => { h.created = o.onSuccess; return { mutate: h.create }; } },
       activity: { useQuery: h.activity },
       createDemo: { useMutation: (o: { onSuccess: (data: unknown) => Promise<void> }) => { h.demoCreated = o.onSuccess; return { mutate: h.createDemo }; } },
@@ -44,14 +44,14 @@ import { SpiffeOverview } from './spiffe';
 const NewDomain = NewRoute.options.component as ComponentType;
 const Domain = DomainRoute.options.component as ComponentType;
 const Demo = DemoRoute.options.component as ComponentType;
-const code = { code: 'CODE', expiresAt: new Date(Date.now() + 1_790_000).toISOString() };
+const code = { id: 'c1', code: 'CODE', expiresAt: new Date(Date.now() + 1_790_000).toISOString() };
 const inDays = (n: number) => new Date(Date.now() + n * 86_400_000 + 60_000).toISOString();
 const files = [
   { path: 'compose.yaml', content: 'services: {}', mode: 0o644 },
   { path: 'secrets/token.env', content: 'VAULT_TOKEN=pkimg_secret', mode: 0o600 },
 ];
 const domain = (over: object = {}) => ({
-  id: 'd1', name: 'corp.example', demo: false, pkiTlsCaPem: null as string | null, code: null as unknown, status: 'active', health: 'healthy', caId: 'root', nodeCaId: 'node', serverAddress: 'spire.corp.example', pkiUrl: 'https://pki.corp.example',
+  id: 'd1', name: 'corp.example', folder: 'spire-corp-example', demo: false, pkiTlsCaPem: null as string | null, code: null as unknown, status: 'active', health: 'healthy', caId: 'root', nodeCaId: 'node', serverAddress: 'spire.corp.example', pkiUrl: 'https://pki.corp.example',
   createdAt: inDays(-1), identitiesStopAt: inDays(6), renewalExpectedAt: inDays(3), lastSignedAt: inDays(-1), activeTokens: 1, tokenLastSeen: inDays(-1),
   rootPem: 'ROOT', rootNotAfter: inDays(3650),
   tokens: [{ id: 't1', tokenPrefix: 'pkimg_abc', lastSeen: null, createdAt: inDays(-1) }],
@@ -61,7 +61,7 @@ const domain = (over: object = {}) => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
-  Object.assign(h, { list: [], domain: undefined, error: null, changesAllowed: true });
+  Object.assign(h, { list: [], domain: undefined, error: null, changesAllowed: true, updatedAt: Infinity });
   h.activity.mockReturnValue({ data: { items: [], hasMore: false }, isError: false });
   h.createCode.mockResolvedValue(code);
   h.renewKit.mockResolvedValue({ files, folder: 'spire-corp-example', archive: btoa('TAR') });
@@ -70,7 +70,7 @@ afterEach(() => { vi.unstubAllGlobals(); });
 
 describe('Workload Identity overview', () => {
   it('gives a new user two ways to start, also when a demo exists', () => {
-    h.list = [domain({ name: 'demo-1.test', demo: true })];
+    h.list = [domain({ name: 'demo-1.test', demo: true, folder: 'pki-manager-demo' })];
     render(<SpiffeOverview />);
     expect(screen.getByRole('link', { name: 'Try the demo' })).toHaveAttribute('href', '/spiffe/demo');
     expect(screen.getByRole('link', { name: 'Create a domain' })).toHaveAttribute('href', '/spiffe/domains/new');
@@ -116,12 +116,12 @@ describe('New domain', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Create domain' }));
     expect(h.create).toHaveBeenCalledWith({ name: 'corp.example', serverAddress: 'spire.corp.example', pkiUrl: 'https://pki.corp.example', pkiTlsCaPem: '-----BEGIN CERTIFICATE-----' });
 
-    const fresh = { intermediates: [], activity: [], code: { expiresAt: code.expiresAt, usedAt: null, usedFrom: null, cancelled: false }, pkiTlsCaPem: 'CA' };
+    const fresh = { intermediates: [], activity: [], code: { id: 'c1', expiresAt: code.expiresAt, usedAt: null, usedFrom: null, cancelled: false }, pkiTlsCaPem: 'CA' };
     h.domain = domain(fresh);
     await act(() => h.created({ name: 'corp.example' }));
     const panel = screen.getByRole('region', { name: 'Start the identity server' });
     expect(panel).toHaveTextContent('curl -fsSL --cacert pki-manager-tls-ca.crt https://pki.corp.example/api/v1/install/run.sh');
-    expect(panel).toHaveTextContent(/sudo sh -s -- server https:\/\/pki.corp.example CODE pki-manager-tls-ca.crt/);
+    expect(panel).toHaveTextContent(/sudo sh -s -- spire-corp-example https:\/\/pki.corp.example CODE pki-manager-tls-ca.crt/);
     expect(panel).toHaveTextContent(/It ends in 29:\d\d/);
     expect(screen.getByText('Waiting for the command')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Download pki-manager-tls-ca.crt' }));
@@ -153,9 +153,29 @@ describe('New domain', () => {
     expect(screen.getByText('See the 2 files')).toBeInTheDocument();
   });
 
+  it('says when another tab cancelled the command, also with the same end time', async () => {
+    const state = (over: object) => domain({ intermediates: [], activity: [], code: { id: 'c1', expiresAt: code.expiresAt, usedAt: null, usedFrom: null, cancelled: false, ...over } });
+    h.domain = state({});
+    const view = render(<NewDomain />);
+    await act(() => h.created({ name: 'corp.example' }));
+    const panel = screen.getByRole('region', { name: 'Start the identity server' });
+    expect(panel).toHaveTextContent('curl -fsSL');
+    for (const other of [{ cancelled: true }, { id: 'c2' }]) {
+      h.domain = state(other);
+      view.rerender(<NewDomain />);
+      expect(panel).toHaveTextContent('This command does not work now');
+      expect(panel).not.toHaveTextContent('curl -fsSL');
+      expect(screen.getByRole('button', { name: 'New command' })).toBeEnabled();
+    }
+    // The answer that was read before the code was made has the older code.
+    h.updatedAt = 1;
+    view.rerender(<NewDomain />);
+    expect(panel).toHaveTextContent('curl -fsSL');
+  });
+
   it('asks for a new command when the code ended', async () => {
     h.domain = domain({ intermediates: [], activity: [] });
-    h.createCode.mockResolvedValueOnce({ code: 'OLD', expiresAt: inDays(-1) });
+    h.createCode.mockResolvedValueOnce({ id: 'c0', code: 'OLD', expiresAt: inDays(-1) });
     render(<NewDomain />);
     await act(() => h.created({ name: 'corp.example' }));
     expect(screen.getByText('The code ended. Make a new command.')).toBeInTheDocument();
@@ -223,12 +243,12 @@ describe('Demo page', () => {
     fireEvent.change(screen.getByLabelText('Address of PKI Manager'), { target: { value: 'https://pki.corp.example' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create demo' }));
     expect(h.createDemo).toHaveBeenCalledWith({ pkiUrl: 'https://pki.corp.example', pkiTlsCaPem: undefined });
-    h.domain = domain({ name: 'demo-1.test', demo: true, intermediates: [], activity: [] });
+    h.domain = domain({ name: 'demo-1.test', demo: true, folder: 'pki-manager-demo', intermediates: [], activity: [] });
     h.list = [h.domain];
     await act(() => h.demoCreated({ name: 'demo-1.test' }));
     view.rerender(<Demo />);
     const panel = screen.getByRole('region', { name: 'Start the demo' });
-    expect(panel).toHaveTextContent('sh -s -- demo https://pki.corp.example CODE');
+    expect(panel).toHaveTextContent('sh -s -- pki-manager-demo https://pki.corp.example CODE');
     expect(panel).not.toHaveTextContent('sudo sh');
     h.confirm.mockResolvedValue({ confirmed: true });
     fireEvent.click(screen.getByRole('button', { name: 'Remove demo' }));
@@ -236,7 +256,7 @@ describe('Demo page', () => {
   });
 
   it('gives a new command after the page was closed', () => {
-    h.domain = domain({ name: 'demo-1.test', demo: true });
+    h.domain = domain({ name: 'demo-1.test', demo: true, folder: 'pki-manager-demo' });
     h.list = [h.domain];
     render(<Demo />);
     expect(screen.getByRole('button', { name: 'Make the command' })).toBeEnabled();

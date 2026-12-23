@@ -26,11 +26,11 @@ address() { jq -n --arg u "$URL" --rawfile ca "$CA" '{pkiUrl:$u,pkiTlsCaPem:$ca}
 
 echo "== Demo"
 NAME="$(trpc spiffe.createDemo "$(address)" | jq -er .result.data.name)"; CODE="$(code "$NAME")"
-check "a port that is not a number stops the script before it uses the code" bash -c "! curl -fsSL --cacert '$CA' --resolve 'host.docker.internal:$TLS_PORT:127.0.0.1' '$URL/api/v1/install/run.sh' | DEMO_PORT='1;id' sh -s -- demo '$URL' '$CODE' '$CA'"
+check "a port that is not a number stops the script before it uses the code" bash -c "! curl -fsSL --cacert '$CA' --resolve 'host.docker.internal:$TLS_PORT:127.0.0.1' '$URL/api/v1/install/run.sh' | DEMO_PORT='1;id' sh -s -- pki-manager-demo '$URL' '$CODE' '$CA'"
 node -e "require('net').createServer().listen($DEMO_PORT,'127.0.0.1')" & BUSY=$!; sleep 1
-check "a busy port stops the script before it uses the code" bash -c "! curl -fsSL --cacert '$CA' --resolve 'host.docker.internal:$TLS_PORT:127.0.0.1' '$URL/api/v1/install/run.sh' | sh -s -- demo '$URL' '$CODE' '$CA'"
+check "a busy port stops the script before it uses the code" bash -c "! curl -fsSL --cacert '$CA' --resolve 'host.docker.internal:$TLS_PORT:127.0.0.1' '$URL/api/v1/install/run.sh' | sh -s -- pki-manager-demo '$URL' '$CODE' '$CA'"
 kill "$BUSY"; wait "$BUSY" 2>/dev/null || true
-install demo "$CODE" 2>&1 | tee "$W/demo.log" || bad "the demo command"
+install pki-manager-demo "$CODE" 2>&1 | tee "$W/demo.log" || bad "the demo command"
 check "one connection is permitted and four are refused" bash -c "[ \$(grep -c '^  ALLOWED ' '$W/demo.log') = 1 ] && [ \$(grep -c '^  REFUSED ' '$W/demo.log') = 4 ] && ! grep -q WRONG '$W/demo.log'"
 check "the app reads PostgreSQL with no password" bash -c "curl -fsS http://127.0.0.1:$DEMO_PORT/ | jq -e '.visits >= 1 and (.database_url | test(\"//[^@]*:\") | not)'"
 check "the same code does not work again" bash -c "[ \$(printf '%s' '$CODE' | curl -sS --cacert '$CA' --resolve 'host.docker.internal:$TLS_PORT:127.0.0.1' -o /dev/null -w '%{http_code}' -H 'Content-Type: text/plain' --data-binary @- '$URL/api/v1/install/redeem') = 409 ]"
@@ -46,7 +46,7 @@ if [ -n "$(docker ps -q --filter publish=8081)" ] || curl -s -o /dev/null --max-
   echo "SKIP  port 8081 is in use on this machine"
 else
   trpc spiffe.create "$(address --arg name "$DOMAIN" --arg serverAddress spire.example.com)" >/dev/null
-  install server "$(code "$DOMAIN")" > "$W/server.log" 2>&1 && ok "one command starts the identity server" || { bad "one command starts the identity server"; cat "$W/server.log"; }
+  install "spire-install$$-test" "$(code "$DOMAIN")" > "$W/server.log" 2>&1 && ok "one command starts the identity server" || { bad "one command starts the identity server"; cat "$W/server.log"; }
   check "PKI Manager shows the domain as healthy, and who used the code" bash -c "curl -sS -G '$API/trpc/spiffe.get' --data-urlencode 'input={\"name\":\"$DOMAIN\"}' | jq -e '.result.data | .health==\"healthy\" and .code.usedAt != null'"
 fi
 

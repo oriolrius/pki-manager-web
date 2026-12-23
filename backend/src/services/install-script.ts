@@ -5,7 +5,9 @@
 export const INSTALL_SCRIPT = String.raw`#!/bin/sh
 # PKI Manager: start an identity server (SPIRE) or the Workload Identity demo.
 #
-#   sh run.sh server|demo <address of PKI Manager> <code> [CA file of that address]
+#   sh run.sh <folder> <address of PKI Manager> <code> [CA file of that address]
+#
+# <folder> is pki-manager-demo, or the one of an identity server, for example spire-corp-example.
 #
 # What it does:
 #   1. checks curl, tar, Docker, Docker Compose, the port and the address of PKI Manager
@@ -32,10 +34,11 @@ port_is_free() { # 7: nothing listens there
 }
 
 main() {
-  [ $# -ge 3 ] || die "use: sh run.sh server|demo <address of PKI Manager> <code> [CA file]"
-  KIND=$1; URL=$2; CODE=$3; CA=
+  [ $# -ge 3 ] || die "use: sh run.sh <folder> <address of PKI Manager> <code> [CA file]"
+  FOLDER=$1; URL=$2; CODE=$3; CA=
   [ $# -lt 4 ] || CA=$4
-  case "$KIND" in server|demo) ;; *) die "the first word must be server or demo";; esac
+  case "$FOLDER" in *[!a-z0-9-]*) KIND=;; pki-manager-demo) KIND=demo;; spire-?*) KIND=server;; *) KIND=;; esac
+  [ -n "$KIND" ] || die "the first word must be the folder: pki-manager-demo or spire-..."
   case "$URL" in https://*|http://host.docker.internal|http://host.docker.internal[:/]*) ;; *) die "the address must start with https://";; esac
   [ -z "$CA" ] || [ -r "$CA" ] || die "cannot read the CA file $CA"
 
@@ -53,7 +56,7 @@ main() {
     port_is_free "$PORT" || die "port $PORT is in use. Set another one: DEMO_PORT=18090"
   elif ! port_is_free 8081; then
     # Our own server is there when the token changes. Any other program is a problem.
-    [ -n "$(docker ps -q --filter publish=8081 --filter label=com.docker.compose.service=spire-server)" ] || die "port 8081 is in use"
+    [ -n "$(docker ps -q --filter publish=8081 --filter label=com.docker.compose.service=spire-server --filter "label=com.docker.compose.project=$FOLDER")" ] || die "port 8081 is in use by a different program or a different identity server"
   fi
   call -f -o /dev/null "$URL/api/v1/install/run.sh" || die "cannot reach PKI Manager at $URL. If it has a private TLS certificate, give its CA file as the last word"
 
@@ -65,7 +68,9 @@ main() {
     WHY=$(head -c 500 "$TMP/kit.tar" 2>/dev/null || true); rm -r "$TMP"
     die "PKI Manager refused the code: $WHY"
   fi
-  FOLDER=$(tar -tf "$TMP/kit.tar" | head -n 1 | cut -d / -f 1)
+  if [ "$(tar -tf "$TMP/kit.tar" | head -n 1 | cut -d / -f 1)" != "$FOLDER" ]; then
+    rm -r "$TMP"; die "the code is not for $FOLDER. Make a new command in PKI Manager"
+  fi
   tar -xpf "$TMP/kit.tar" -C "$BASE"
   rm -r "$TMP"
   cd "$BASE/$FOLDER"
