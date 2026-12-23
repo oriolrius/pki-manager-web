@@ -130,6 +130,14 @@ describe('Audit log page', () => {
     expect(next()).toEqual({});
   });
 
+  it('goes from a page that does not exist to the last page', () => {
+    h.search = { page: 5 };
+    show([], 60);
+    expect(screen.getByText('This page is empty.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Previous page' }));
+    expect(next()).toEqual({ page: 2, upTo: 900 });
+  });
+
   it('has no link to an object from a key store row', () => {
     show([row({ operation: 'kms.sign_certificate', entityType: 'certificate' })]);
     fireEvent.click(screen.getByRole('button', { name: 'Details' }));
@@ -149,7 +157,7 @@ describe('Audit log page', () => {
 
 describe('audit search', () => {
   it('drops values that are not valid', () => {
-    expect(validateAuditSearch({ area: 'toString', result: 'x', from: '0002-12-23', to: '2026-13-99', page: '-1', who: ' ' })).toEqual({});
+    expect(validateAuditSearch({ area: 'toString', result: 'x', from: '0002-12-23', to: '2026-02-31', page: '-1', who: ' ' })).toEqual({});
   });
 
   it('includes the last day, and hides internal rows only when there is no area', () => {
