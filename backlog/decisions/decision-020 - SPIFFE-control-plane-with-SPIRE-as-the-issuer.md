@@ -30,7 +30,7 @@ PKI Manager becomes the **control plane** for SPIRE: it owns the root of each tr
 6. **Truth.** SPIRE is the truth for agents and rules. PKI Manager reads them on demand and keeps no copy.
 7. **Control of SPIRE.** PKI Manager can have administrator access to a SPIRE server. It is off by default and set for each domain. Without it, signing and the demo continue to work.
 8. **Installation.** `curl | sudo sh` is the main path from release 2, always with "View script" and "Download files" next to it. The code in the command works once, for 30 minutes.
-9. **No login.** When OIDC is off, the area refuses changes unless a variable permits it, as the SSH CA does.
+9. **No login.** When OIDC is off, the area refuses changes unless a variable permits it. Reads stay open, as in the rest of the UI. The SSH CA is different: it refuses reads too.
 10. **Name.** The menu shows "Workload Identity"; the SPIRE words are in small text.
 <!-- SECTION:DECISION:END -->
 
