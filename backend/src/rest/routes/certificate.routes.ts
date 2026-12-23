@@ -305,6 +305,7 @@ export async function certificateRoutes(fastify: FastifyInstance): Promise<void>
                   sanIp: { type: 'array', items: { type: 'string' }, nullable: true },
                   sanEmail: { type: 'array', items: { type: 'string' }, nullable: true },
                   sanUri: { type: 'array', items: { type: 'string' }, nullable: true },
+                  sanOther: { type: 'array', items: { type: 'string' }, nullable: true },
                   createdAt: { type: 'string', format: 'date-time' },
                 },
               },
@@ -359,6 +360,7 @@ export async function certificateRoutes(fastify: FastifyInstance): Promise<void>
         sanIp: cert.sanIp,
         sanEmail: cert.sanEmail,
         sanUri: cert.sanUri,
+        sanOther: cert.sanOther,
         createdAt: cert.createdAt instanceof Date ? cert.createdAt.toISOString() : cert.createdAt,
       }));
 
