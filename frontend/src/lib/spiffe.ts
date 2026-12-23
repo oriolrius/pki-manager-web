@@ -28,6 +28,7 @@ export function pkiUrlProblem(text: string): string | null {
   try { url = new URL(text.trim()); } catch { return 'Write a full address, for example https://pki.corp.example'; }
   if (LOOPBACK.test(url.hostname)) return 'A container cannot reach PKI Manager on this address. Use its network name, or http://host.docker.internal:<port> for a test on one computer.';
   if (url.protocol !== 'https:' && url.hostname !== 'host.docker.internal') return 'Use https: the identity server sends its token to this address.';
+  if (!/^[A-Za-z0-9._~:/[\]-]+$/.test(url.href)) return 'Use only letters, digits and . _ ~ : / - in the address.';
   return null;
 }
 

@@ -88,9 +88,10 @@ export class IntegrationService {
     }
   }
 
-  async revoke(ctx: ServiceContext, id: string): Promise<{ id: string; revokedAt: string }> {
+  /** A SPIRE token belongs to its trust domain: only the domain operations revoke it (`fromDomain`). */
+  async revoke(ctx: ServiceContext, id: string, fromDomain = false): Promise<{ id: string; revokedAt: string }> {
     try {
-      return await this.revokeIdentity(ctx, id);
+      return await this.revokeIdentity(ctx, id, fromDomain);
     } catch (error) {
       await this.auditFailure(ctx, 'integration.revoke', id, error);
       throw error;
@@ -229,9 +230,10 @@ export class IntegrationService {
     return found;
   }
 
-  private async revokeIdentity(ctx: ServiceContext, id: string): Promise<{ id: string; revokedAt: string }> {
+  private async revokeIdentity(ctx: ServiceContext, id: string, fromDomain: boolean): Promise<{ id: string; revokedAt: string }> {
     const existing = await ctx.db.select().from(integrations).where(eq(integrations.id, id)).limit(1);
     if (!existing || existing.length === 0) throw new IntegrationNotFoundError(id);
+    if (existing[0].kind === 'spire' && !fromDomain) throw new CaPurposeError('This token belongs to a SPIFFE trust domain. Revoke it on the page of the domain');
     if (existing[0].revokedAt) throw new IntegrationRevokedError(id);
 
     const now = new Date();
@@ -257,9 +259,9 @@ export class IntegrationService {
   /**
    * Verify bearer token. Returns integration if valid + active, null otherwise.
    * Constant-time comparison via timingSafeEqual on SHA-256 hashes.
-   * Updates lastSeen on success.
+   * Updates lastSeen when the token is for these routes: a SPIRE token works only on the SPIRE routes.
    */
-  async verifyToken(ctx: ServiceContext, token: string): Promise<{
+  async verifyToken(ctx: ServiceContext, token: string, routes: 'spire' | 'other' = 'other'): Promise<{
     id: string;
     name: string;
     caId: string;
@@ -280,10 +282,12 @@ export class IntegrationService {
       if (stored.length !== incoming.length) continue;
       if (timingSafeEqual(stored, incoming)) {
         // Persist usage metadata before returning the verified identity.
-        await ctx.db
-          .update(integrations)
-          .set({ lastSeen: new Date() })
-          .where(eq(integrations.id, c.id));
+        if ((c.kind === 'spire') === (routes === 'spire')) {
+          await ctx.db
+            .update(integrations)
+            .set({ lastSeen: new Date() })
+            .where(eq(integrations.id, c.id));
+        }
         return { id: c.id, name: c.name, caId: c.caId, kind: c.kind };
       }
     }

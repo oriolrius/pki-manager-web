@@ -5,7 +5,7 @@
 import { randomUUID, X509Certificate } from 'node:crypto';
 import { and, desc, eq, gte, isNull, sql } from 'drizzle-orm';
 import { auditLog, certificateAuthorities, integrations, spiffeIntermediates, spiffeTrustDomains, type SpiffeTrustDomain } from '../db/schema.js';
-import { parseDer, pemToDer } from '../crypto/der.js';
+import { TAG, parseDer, pemToDer } from '../crypto/der.js';
 import { parseCsr } from '../crypto/x509-builder.js';
 import { OID } from '../crypto/x509-extensions.js';
 import { crlDistributionUrl } from '../lib/crl-url.js';
@@ -63,6 +63,10 @@ export function checkPkiUrl(text: string): string {
   }
   if (url.protocol === 'http:' && url.hostname !== 'host.docker.internal') {
     throw new SpiffeError('INVALID', 'The address of PKI Manager must use HTTPS: the SPIRE server sends its token there');
+  }
+  // The address goes into a shell command, a script and a configuration file.
+  if (!/^[A-Za-z0-9._~:/[\]-]+$/.test(url.href)) {
+    throw new SpiffeError('INVALID', 'The address of PKI Manager can have only letters, digits and . _ ~ : / - (no spaces and no other characters)');
   }
   return url.href.replace(/\/+$/, '');
 }
@@ -128,17 +132,20 @@ export class SpiffeService {
       const ca = (cn: string, purpose: 'spiffe_root' | 'spiffe_node') => getCAService().create(ctx,
         { subject: { commonName: cn, organization: name, country: '' }, keyAlgorithm: 'RSA-4096', validityYears: 10 }, purpose);
       const made: string[] = [];
+      let row: Omit<SpiffeTrustDomain, 'status'>;
       try {
         const root = await ca('SPIFFE root', 'spiffe_root');
         made.push(root.id);
         const node = await ca('SPIFFE node CA', 'spiffe_node');
         made.push(node.id);
+        row = { id, name, caId: root.id, nodeCaId: node.id, serverAddress: p.serverAddress.trim(), pkiUrl, pkiTlsCaPem: pkiTlsCaPem ?? null, createdAt: new Date(), updatedAt: new Date() };
+        await ctx.db.insert(spiffeTrustDomains).values(row);
       } catch (error) {
         for (const caId of made) await getCAService().delete(ctx, { id: caId, destroyKey: true, forceDelete: true }, true).catch((e) => logger.warn({ caId, error: e }, 'CA of an incomplete trust domain was not removed'));
-        throw error;
+        // Another request made the same name while the keys were in work.
+        const [now] = await ctx.db.select({ id: spiffeTrustDomains.id }).from(spiffeTrustDomains).where(eq(spiffeTrustDomains.name, name)).limit(1);
+        throw now ? new SpiffeError('CONFLICT', `Trust domain ${name} exists already`) : error;
       }
-      const row = { id, name, caId: made[0], nodeCaId: made[1], serverAddress: p.serverAddress.trim(), pkiUrl, pkiTlsCaPem: pkiTlsCaPem ?? null, createdAt: new Date(), updatedAt: new Date() };
-      await ctx.db.insert(spiffeTrustDomains).values(row);
       logger.info({ domainId: id, name }, 'SPIFFE trust domain created');
       return { id, name, ...(await this.newKit(ctx, { ...row, status: 'active' }, p.createdBy)) };
     });
@@ -207,7 +214,7 @@ export class SpiffeService {
     const d = await this.byName(ctx, name);
     await this.audited(ctx, 'spiffe.token.revoke', d.id, { name, tokenId }, async () => {
       if (!(await this.activeTokens(ctx, d.caId)).some((t) => t.id === tokenId)) throw new SpiffeError('NOT_FOUND', 'Token not found in this domain');
-      await getIntegrationService().revoke(ctx, tokenId);
+      await getIntegrationService().revoke(ctx, tokenId, true);
     });
   }
 
@@ -216,7 +223,7 @@ export class SpiffeService {
     await this.audited(ctx, `spiffe.domain.${status === 'active' ? 'resume' : status === 'stopped' ? 'stop' : 'archive'}`, d.id, { name }, async () => {
       if (d.status === 'archived') throw new SpiffeError('CONFLICT', `Trust domain ${name} is archived`);
       await ctx.db.update(spiffeTrustDomains).set({ status, updatedAt: new Date() }).where(eq(spiffeTrustDomains.id, d.id));
-      if (status === 'archived') for (const t of await this.activeTokens(ctx, d.caId)) await getIntegrationService().revoke(ctx, t.id);
+      if (status === 'archived') for (const t of await this.activeTokens(ctx, d.caId)) await getIntegrationService().revoke(ctx, t.id, true);
     });
   }
 
@@ -228,11 +235,16 @@ export class SpiffeService {
       if (d.name !== p.domainName) throw new SpiffeError('FORBIDDEN', `This token is for the trust domain ${d.name}`);
       if (d.status !== 'active') throw new SpiffeError('STOPPED', `The trust domain ${d.name} is ${d.status} in PKI Manager`);
       let csr: ReturnType<typeof parseCsr>;
-      try { csr = parseCsr(pemToDer(p.csr, 'CERTIFICATE REQUEST')); } catch (e) {
+      let uris: string[];
+      try {
+        csr = parseCsr(pemToDer(p.csr, 'CERTIFICATE REQUEST'));
+        const san = csr.extensions.find((e) => e.oid === OID.subjectAltName);
+        const names = san && parseDer(san.value);
+        if (names && names.tag !== TAG.SEQUENCE) throw new Error('subjectAltName is not a SEQUENCE');
+        uris = (names?.children ?? []).map((n) => (n.tag === 0x86 ? n.value.toString('latin1') : ''));
+      } catch (e) {
         throw new SpiffeError('INVALID', `The CSR is not valid: ${e instanceof Error ? e.message : 'unknown error'}`);
       }
-      const san = csr.extensions.find((e) => e.oid === OID.subjectAltName);
-      const uris = san ? parseDer(san.value).children.map((n) => (n.tag === 0x86 ? n.value.toString('latin1') : '')) : [];
       if (uris.length !== 1 || uris[0] !== `spiffe://${d.name}`) throw new SpiffeError('INVALID', `The CSR must ask for spiffe://${d.name}: check trust_domain in the configuration of the SPIRE server`);
       const [{ recent }] = await ctx.db.select({ recent: sql<number>`count(*)` }).from(spiffeIntermediates)
         .where(and(eq(spiffeIntermediates.domainId, d.id), gte(spiffeIntermediates.createdAt, new Date(Date.now() - 3_600_000))));

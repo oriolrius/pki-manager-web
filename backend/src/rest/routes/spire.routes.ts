@@ -52,7 +52,7 @@ export async function spireRoutes(fastify: FastifyInstance) {
   });
   fastify.addHook('onRequest', async (req: FastifyRequest, reply: FastifyReply) => {
     const header = req.headers['x-vault-token'];
-    const integration = await getIntegrationService().verifyToken({ db, ipAddress: req.ip }, typeof header === 'string' ? header : '');
+    const integration = await getIntegrationService().verifyToken({ db, ipAddress: req.ip }, typeof header === 'string' ? header : '', 'spire');
     if (!integration || integration.kind !== 'spire') {
       if (budget.allow(req.ip)) await auditReject(req, 403, integration?.id);
       return reply.code(403).send({ errors: ['PKI Manager: the token is unknown, revoked, or not for a SPIRE server'] });

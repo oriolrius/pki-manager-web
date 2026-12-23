@@ -7,7 +7,7 @@ import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest }
 import { randomUUID, X509Certificate } from 'node:crypto';
 import { and, desc, eq } from 'drizzle-orm';
 import { db } from '../../db/client.js';
-import { auditLog, certificateAuthorities, certificates, spiffeIntermediates } from '../../db/schema.js';
+import { auditLog, certificateAuthorities, certificates, integrations, spiffeIntermediates } from '../../db/schema.js';
 import { getKMSService } from '../../kms/service.js';
 import { getIntegrationService } from '../../services/integration.service.js';
 import { getSpiffeService, checkPkiUrl } from '../../services/spiffe.service.js';
@@ -190,6 +190,28 @@ describe('SPIRE upstream routes', () => {
     expect((await sign()).status).toBe(403);
     token = second.token;
   });
+  it2('only the domain revokes its tokens, and a refused token does not look used', async () => {
+    const [{ id, lastSeen }] = (await caller.spiffe.get({ name: DOMAIN })).tokens;
+    await expect(caller.integration.revoke({ id })).rejects.toThrow(/trust domain/);
+    await expect(caller.cluster.revoke({ id })).rejects.toThrow(/trust domain/);
+    expect((await sign()).status).toBe(200);
+    await db.update(integrations).set({ lastSeen: null }).where(eq(integrations.id, id));
+    expect((await fetch(`${base}/api/v1/external/health`, { headers: { authorization: `Bearer ${token}` } })).status).toBe(403);
+    expect(lastSeen).not.toBeNull();
+    expect((await caller.spiffe.get({ name: DOMAIN })).tokens[0].lastSeen).toBeNull();
+  });
+  it2('a subjectAltName that is not a list gives 400', async () => {
+    const bad = rawCsr(undefined, [{ oid: PKCS9_EXTENSION_REQUEST, extensions: [{ oid: '2.5.29.17', critical: false, value: Buffer.from('3080', 'hex') }] }]);
+    const text = rawCsr(undefined, [{ oid: PKCS9_EXTENSION_REQUEST, extensions: [{ oid: '2.5.29.17', critical: false, value: Buffer.from('0c0161', 'hex') }] }]);
+    for (const csr of [bad, text]) expect((await sign(csr)).status).toBe(400);
+  });
+  it2('two requests for one name give one domain and leave no CA behind', async () => {
+    const name = `twin-${DOMAIN}`;
+    const made = await Promise.allSettled([1, 2].map(() => caller.spiffe.create({ name, serverAddress: 'a', pkiUrl: 'https://pki.example.com' })));
+    expect(made.map((m) => m.status).sort()).toEqual(['fulfilled', 'rejected']);
+    expect(String((made.find((m) => m.status === 'rejected') as PromiseRejectedResult).reason)).toContain('exists already');
+    expect((await db.select().from(certificateAuthorities)).filter((c) => c.subjectDn.includes(name))).toHaveLength(2);
+  });
   it2('stop, start again and archive', async () => {
     await caller.spiffe.setStatus({ name: DOMAIN, status: 'stopped' });
     expect(await sign()).toMatchObject({ status: 403, body: { errors: [expect.stringContaining('stopped')] } });
@@ -212,8 +234,10 @@ describe('SPIRE upstream routes', () => {
 
 describe('trust domain input', () => {
   it('refuses addresses that a SPIRE server cannot use safely', () => {
-    for (const bad of ['http://localhost:52081', 'https://127.0.0.1', 'https://[::1]/', 'http://pki.example.com', 'ftp://a', 'https://u:p@a', 'https://a/?x=1', 'https://a/"', 'nothing']) expect(() => checkPkiUrl(bad), bad).toThrow();
+    for (const bad of ['http://localhost:52081', 'https://127.0.0.1', 'https://[::1]/', 'http://pki.example.com', 'ftp://a', 'https://u:p@a', 'https://a/?x=1', 'https://a/"', 'https://a/;id;', 'https://a/$(id)', 'https://a/`id`', 'https://a/a|b', 'https://a/a&b', "https://a/'", 'https://a;id', 'https://a/(b)', 'nothing']) expect(() => checkPkiUrl(bad), bad).toThrow();
     expect(checkPkiUrl('https://pki.example.com/')).toBe('https://pki.example.com');
+    expect(checkPkiUrl('https://pki.example.com:8443/base_1/')).toBe('https://pki.example.com:8443/base_1');
+    expect(checkPkiUrl('https://[fd00::1]:8443')).toBe('https://[fd00::1]:8443');
     expect(checkPkiUrl('http://host.docker.internal:52081')).toBe('http://host.docker.internal:52081');
   });
   it('gives each domain its own short folder name', () => {
