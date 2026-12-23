@@ -3,7 +3,7 @@ import { distance, domainNameProblem, domainOfSubject, pkiUrlProblem } from './s
 
 it.each([
   ['https://pki.corp.example', true], ['http://host.docker.internal:52081', true],
-  ['http://pki.corp.example', false], ['https://localhost:8443', false], ['http://127.0.0.1', false], ['https://[::1]', false], ['pki.corp.example', false], ['https://pki.corp.example/;id;', false], ['https://pki.corp.example/$(id)', false], ['https://pki.corp.example/base', true],
+  ['http://pki.corp.example', false], ['https://localhost:8443', false], ['http://127.0.0.1', false], ['https://[::1]', false], ['pki.corp.example', false], ['https://pki.corp.example/;id;', false], ['https://pki.corp.example/$(id)', false], ['https://pki.corp.example/base', true], ['https://[fd00::1]:8443', true], ['https://pki.corp.example/v[1]', false],
 ])('address of PKI Manager %s: accepted %s', (url, ok) => expect(pkiUrlProblem(url) === null).toBe(ok));
 
 it.each([['corp.example', true], ['a', true], ['Corp.example', false], ['.corp', false], ['corp/x', false], ['a'.repeat(256), false]])('domain name %s: accepted %s', (name, ok) =>

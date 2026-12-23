@@ -7,6 +7,9 @@ import type { ServiceContext } from './types.js';
 
 const TOKEN_PREFIX = 'pkimg_';
 
+/** The handle that `db.transaction` gives. better-sqlite3 transactions are synchronous. */
+export type DbTransaction = Parameters<Parameters<ServiceContext['db']['transaction']>[0]>[0];
+
 export class IntegrationNotFoundError extends Error {
   constructor(id: string) {
     super(`Integration not found: ${id}`);
@@ -79,9 +82,10 @@ function generateToken(): { token: string; prefix: string; hash: string } {
 }
 
 export class IntegrationService {
-  async register(ctx: ServiceContext, params: RegisterIntegrationParams): Promise<RegisterIntegrationResult> {
+  /** `claim` runs in the transaction that saves the token. When it throws, there is no token. */
+  async register(ctx: ServiceContext, params: RegisterIntegrationParams, claim?: (tx: DbTransaction) => void): Promise<RegisterIntegrationResult> {
     try {
-      return await this.registerIdentity(ctx, params);
+      return await this.registerIdentity(ctx, params, claim);
     } catch (error) {
       await this.auditFailure(ctx, 'integration.register', params.caId, error);
       throw error;
@@ -109,7 +113,7 @@ export class IntegrationService {
   /**
    * Register a new service integration bound to a single CA. Returns plaintext token once.
    */
-  private async registerIdentity(ctx: ServiceContext, params: RegisterIntegrationParams): Promise<RegisterIntegrationResult> {
+  private async registerIdentity(ctx: ServiceContext, params: RegisterIntegrationParams, claim?: (tx: DbTransaction) => void): Promise<RegisterIntegrationResult> {
     const ca = await ctx.db
       .select()
       .from(certificateAuthorities)
@@ -130,29 +134,32 @@ export class IntegrationService {
     const { token, prefix, hash } = generateToken();
     const now = new Date();
 
-    await ctx.db.insert(integrations).values({
-      id,
-      name: params.name,
-      description: params.description ?? null,
-      caId: params.caId,
-      kind: params.kind ?? 'generic',
-      tokenHash: hash,
-      tokenPrefix: prefix,
-      createdBy: params.createdBy ?? null,
-      lastSeen: null,
-      revokedAt: null,
-      createdAt: now,
-      updatedAt: now,
-    });
+    ctx.db.transaction((tx) => {
+      claim?.(tx);
+      tx.insert(integrations).values({
+        id,
+        name: params.name,
+        description: params.description ?? null,
+        caId: params.caId,
+        kind: params.kind ?? 'generic',
+        tokenHash: hash,
+        tokenPrefix: prefix,
+        createdBy: params.createdBy ?? null,
+        lastSeen: null,
+        revokedAt: null,
+        createdAt: now,
+        updatedAt: now,
+      }).run();
 
-    await ctx.db.insert(auditLog).values({
-      id: randomUUID(),
-      operation: 'integration.register',
-      entityType: 'integration',
-      entityId: id,
-      status: 'success',
-      details: JSON.stringify({ name: params.name, caId: params.caId, createdBy: params.createdBy }),
-      ipAddress: ctx.ipAddress,
+      tx.insert(auditLog).values({
+        id: randomUUID(),
+        operation: 'integration.register',
+        entityType: 'integration',
+        entityId: id,
+        status: 'success',
+        details: JSON.stringify({ name: params.name, caId: params.caId, createdBy: params.createdBy }),
+        ipAddress: ctx.ipAddress,
+      }).run();
     });
 
     logger.info({ integrationId: id, name: params.name, caId: params.caId }, 'Integration registered');
@@ -166,6 +173,17 @@ export class IntegrationService {
       tokenPrefix: prefix,
       createdAt: now.toISOString(),
     };
+  }
+
+  /** Revokes all the SPIRE tokens of a CA, in the transaction that archives its domain. */
+  revokeSpireTokens(tx: DbTransaction, ctx: ServiceContext, caId: string): void {
+    const now = new Date();
+    const revoked = tx.update(integrations).set({ revokedAt: now, updatedAt: now })
+      .where(and(eq(integrations.caId, caId), eq(integrations.kind, 'spire'), isNull(integrations.revokedAt)))
+      .returning({ id: integrations.id, name: integrations.name }).all();
+    for (const { id, name } of revoked) {
+      tx.insert(auditLog).values({ id: randomUUID(), operation: 'integration.revoke', entityType: 'integration', entityId: id, status: 'success', details: JSON.stringify({ name }), ipAddress: ctx.ipAddress }).run();
+    }
   }
 
   async list(ctx: ServiceContext): Promise<IntegrationListItem[]> {

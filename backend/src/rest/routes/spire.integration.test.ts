@@ -229,6 +229,19 @@ describe('SPIRE upstream routes', () => {
     await expect(caller.spiffe.setStatus({ name: DOMAIN, status: 'active' })).rejects.toThrow(/archived/);
     await expect(caller.spiffe.create({ name: DOMAIN, serverAddress: 'a', pkiUrl: 'https://pki.example.com' })).rejects.toThrow(/exists/);
   });
+  it2('requests at the same time give two tokens at most, and none for an archived domain', async () => {
+    const name = `race-${DOMAIN}`;
+    await caller.spiffe.create({ name, serverAddress: 'a', pkiUrl: 'https://pki.example.com' });
+    const kits = () => Promise.allSettled(Array.from({ length: 4 }, () => caller.spiffe.renewKit({ name })));
+    await kits();
+    const { tokens, caId } = await caller.spiffe.get({ name });
+    expect(tokens).toHaveLength(2);
+    await caller.spiffe.revokeToken({ name, tokenId: tokens[0].id });
+    await Promise.allSettled([kits(), caller.spiffe.setStatus({ name, status: 'archived' }), caller.spiffe.revokeToken({ name, tokenId: tokens[1].id }), caller.spiffe.setStatus({ name, status: 'active' })]);
+    expect(await caller.spiffe.get({ name })).toMatchObject({ status: 'archived', tokens: [] });
+    const all = await db.select().from(integrations).where(eq(integrations.caId, caId));
+    for (const t of all) expect(await db.select().from(auditLog).where(and(eq(auditLog.entityId, t.id), eq(auditLog.operation, 'integration.revoke'), eq(auditLog.status, 'success')))).toHaveLength(1);
+  });
   it2('limit the signatures of one hour', async () => {
     const name = `limit-${DOMAIN}`;
     const made = await caller.spiffe.create({ name, serverAddress: 'a', pkiUrl: 'https://pki.example.com' });
@@ -241,7 +254,7 @@ describe('SPIRE upstream routes', () => {
 
 describe('trust domain input', () => {
   it('refuses addresses that a SPIRE server cannot use safely', () => {
-    for (const bad of ['http://localhost:52081', 'https://127.0.0.1', 'https://[::1]/', 'http://pki.example.com', 'ftp://a', 'https://u:p@a', 'https://a/?x=1', 'https://a/"', 'https://a/;id;', 'https://a/$(id)', 'https://a/`id`', 'https://a/a|b', 'https://a/a&b', "https://a/'", 'https://a;id', 'https://a/(b)', 'nothing']) expect(() => checkPkiUrl(bad), bad).toThrow();
+    for (const bad of ['http://localhost:52081', 'https://127.0.0.1', 'https://[::1]/', 'http://pki.example.com', 'ftp://a', 'https://u:p@a', 'https://a/?x=1', 'https://a/"', 'https://a/;id;', 'https://a/v[1]', 'https://a/$(id)', 'https://a/`id`', 'https://a/a|b', 'https://a/a&b', "https://a/'", 'https://a;id', 'https://a/(b)', 'nothing']) expect(() => checkPkiUrl(bad), bad).toThrow();
     expect(checkPkiUrl('https://pki.example.com/')).toBe('https://pki.example.com');
     expect(checkPkiUrl('https://pki.example.com:8443/base_1/')).toBe('https://pki.example.com:8443/base_1');
     expect(checkPkiUrl('https://[fd00::1]:8443')).toBe('https://[fd00::1]:8443');
