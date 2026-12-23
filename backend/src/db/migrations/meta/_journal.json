@@ -148,6 +148,13 @@
       "when": 1798045397752,
       "tag": "0020_san_uri",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "6",
+      "when": 1798046774920,
+      "tag": "0021_spiffe_domains",
+      "breakpoints": true
     }
   ]
 }

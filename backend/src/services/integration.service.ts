@@ -1,6 +1,7 @@
 import { randomUUID, randomBytes, createHash, timingSafeEqual } from 'crypto';
 import { eq, and, isNull, sql } from 'drizzle-orm';
 import { integrations, certificateAuthorities, auditLog, certificates } from '../db/schema.js';
+import { CaPurposeError } from '../keystore/errors.js';
 import { logger } from '../lib/logger.js';
 import type { ServiceContext } from './types.js';
 
@@ -27,7 +28,7 @@ export class IntegrationCANotFoundError extends Error {
   }
 }
 
-export type IntegrationKind = 'kubernetes' | 'scep' | 'generic';
+export type IntegrationKind = 'kubernetes' | 'scep' | 'generic' | 'spire';
 
 export interface RegisterIntegrationParams {
   name: string;
@@ -121,6 +122,9 @@ export class IntegrationService {
       throw new IntegrationCANotFoundError(`${params.caId} (status=${ca[0].status})`);
     }
 
+    // The CA of a trust domain signs only for its SPIRE server, and a spire token has no other use.
+    if ((ca[0].purpose === 'general') === (params.kind === 'spire') || ca[0].purpose === 'spiffe_node') throw new CaPurposeError();
+
     const id = randomUUID();
     const { token, prefix, hash } = generateToken();
     const now = new Date();
@@ -195,6 +199,7 @@ export class IntegrationService {
 
       let status: IntegrationListItem['status'] = 'active';
       if (r.revokedAt) status = 'revoked';
+      else if (r.kind === 'spire' && r.lastSeen) status = 'active'; // a SPIRE server calls only every few days
       else if (!r.lastSeen || now - new Date(r.lastSeen).getTime() > idleThresholdMs) status = 'idle';
 
       items.push({

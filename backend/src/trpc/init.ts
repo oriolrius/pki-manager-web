@@ -166,5 +166,20 @@ const sshFailClosedMiddleware = t.middleware(async ({ next }) => {
 /** Admin procedure for SSH CA/signing — admin role AND fail-closed when OIDC is off. */
 export const sshAdminProcedure = adminProcedure.use(sshFailClosedMiddleware);
 
+/** Domain changes give a new identity issuer: refuse them when nobody has to log in (decision-020). */
+const spiffeFailClosedMiddleware = t.middleware(async ({ next }) => {
+  if (!spiffeChangesAllowed()) {
+    throw new TRPCError({
+      code: 'FORBIDDEN',
+      message: 'Workload Identity changes require OIDC. Enable OIDC, or set ALLOW_UNAUTHENTICATED_SPIFFE=true for a local test only.',
+    });
+  }
+  return next();
+});
+export const spiffeChangesAllowed = (): boolean => isOIDCEnabled() || process.env.ALLOW_UNAUTHENTICATED_SPIFFE === 'true';
+
+/** Admin procedure for trust domains, with the same fail-closed rule as the SSH CA. */
+export const spiffeAdminProcedure = adminProcedure.use(spiffeFailClosedMiddleware);
+
 /** Protected procedure for SSH issuance/reads with the same fail-closed posture. */
 export const sshProtectedProcedure = protectedProcedure.use(sshFailClosedMiddleware);

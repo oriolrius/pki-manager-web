@@ -11,6 +11,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import Fastify, { type FastifyInstance, type RouteOptions } from 'fastify';
 import { registerRestApi } from './index.js';
 import { externalRoutes } from './routes/external.routes.js';
+import { spireRoutes } from './routes/spire.routes.js';
 import { registerSshExternalRoutes } from './routes/ssh-external.routes.js';
 
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
@@ -41,6 +42,7 @@ beforeAll(async () => {
   });
   await registerRestApi(app);
   await app.register(externalRoutes, { prefix: '/api/v1/external' });
+  await app.register(spireRoutes, { prefix: '/api/v1/external/spire' });
   registerSshExternalRoutes(app);
   await app.ready();
   const raw = app.swagger() as typeof spec;

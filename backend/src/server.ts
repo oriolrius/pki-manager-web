@@ -9,6 +9,7 @@ import { registerRestApi } from './rest/index.js';
 import { keyStoreErrorBody } from './rest/key-store-errors.js';
 import { registerSshPublicRoutes } from './rest/routes/ssh-public.routes.js';
 import { registerSshExternalRoutes } from './rest/routes/ssh-external.routes.js';
+import { spireRoutes } from './rest/routes/spire.routes.js';
 import { externalRoutes } from './rest/routes/external.routes.js';
 import { publicCrlRoutes } from './rest/routes/public-crl.routes.js';
 import { db } from './db/client.js';
@@ -52,6 +53,7 @@ await registerRestApi(server);
 
 // Register external issuer API (integration service-token auth, separate from OIDC)
 await server.register(externalRoutes, { prefix: '/api/v1/external' });
+await server.register(spireRoutes, { prefix: '/api/v1/external/spire' });
 
 // Register tRPC at the ROOT /trpc prefix. The @trpc/server fastify adapter
 // registers a bare `fastify.all('/trpc/:path')` with no schema, so @fastify/swagger

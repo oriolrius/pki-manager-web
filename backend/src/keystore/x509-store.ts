@@ -13,9 +13,9 @@
  * An id that has no row here is a legacy Cosmian object, which needs the key migration.
  */
 import { createPrivateKey, createPublicKey, randomUUID, verify as nodeVerify, type KeyObject } from 'node:crypto';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, ne, or } from 'drizzle-orm';
 import { db } from '../db/client.js';
-import { keystoreObjects, type KeystoreObject } from '../db/schema.js';
+import { certificateAuthorities, keystoreObjects, type KeystoreObject } from '../db/schema.js';
 import { parseDN } from '../crypto/dn.js';
 import { TAG, bitStringBytes, child, derToPem, parseDer, pemToDer } from '../crypto/der.js';
 import { OID, buildExtensionsFromConfig, keyIdentifier, type EncodedExtension } from '../crypto/x509-extensions.js';
@@ -27,7 +27,7 @@ import { OpenBaoKeyStore } from './openbao.js';
 import { toKeyAlg, type KeyAlg, type KeyRef, type KeyStore, type KeyStoreState, type SignHash } from './types.js';
 
 import {
-  KeyNotExportableError, KeyStoreConflictError, KeyStoreObjectNotFoundError, KeyStoreStateError, keyCreationNotStarted, toKeyStoreError,
+  CaPurposeError, KeyNotExportableError, KeyStoreConflictError, KeyStoreObjectNotFoundError, KeyStoreStateError, keyCreationNotStarted, toKeyStoreError,
   type KeyStoreOperation,
 } from './errors.js';
 import { logger } from '../lib/logger.js';
@@ -68,6 +68,18 @@ export interface CertifyOptions {
   /** Extensions in the `[ v3_ca ]` text syntax (see `crypto/x509-extensions.ts`). */
   x509Extensions?: string;
   tags?: string[];
+  /** A new CA key that can never be exported, whatever ALLOW_CA_KEY_EXPORT says. */
+  nonExportableKey?: boolean;
+}
+
+/** Intermediate CA of a SPIRE server: only the public key comes from its CSR (decision-020). */
+export interface SpiffeIntermediateOptions {
+  issuerCertificateId: string;
+  /** SubjectPublicKeyInfo DER. */
+  spki: Buffer;
+  trustDomain: string;
+  seconds: number;
+  cdpUrl?: string;
 }
 
 export interface CertifyResult {
@@ -131,9 +143,9 @@ export class X509KeyStoreService {
    * Generate a key pair. The Transit key name is recorded (state `pending`) before the key is
    * created, so a key whose creation response was lost is still traceable to its row.
    */
-  async createKeyPair(o: { keyAlgorithm?: string; sizeInBits?: number; purpose: 'ca' | 'certificate'; tags?: string[] }): Promise<KeyPairIds & { publicKey: KeyObject }> {
+  async createKeyPair(o: { keyAlgorithm?: string; sizeInBits?: number; purpose: 'ca' | 'certificate'; tags?: string[]; nonExportable?: boolean }): Promise<KeyPairIds & { publicKey: KeyObject }> {
     const alg: KeyAlg = toKeyAlg(o.keyAlgorithm, o.sizeInBits ?? 4096);
-    const exportable = o.purpose === 'ca' ? this.store.caKeysExportable : true;
+    const exportable = o.nonExportable ? false : o.purpose === 'ca' ? this.store.caKeysExportable : true;
     const privateKeyId = randomUUID();
     const publicKeyId = randomUUID();
     const keyName = `x509-${o.purpose === 'ca' ? 'ca' : 'leaf'}-${privateKeyId}`;
@@ -182,6 +194,7 @@ export class X509KeyStoreService {
     const r = await this.keyRow(privateKeyId, 'export');
     if (r.objectType !== 'private_key') throw new KeyStoreStateError(`object ${privateKeyId} is not a private key`);
     if (!r.exportable) throw new KeyNotExportableError();
+    await this.assertGeneralPurpose(undefined, [r.id]);
     const pem = await bao('export', () => this.store.exportPrivateKeyPkcs8(r.ref));
     if (!spkiDer(createPublicKey(createPrivateKey(pem))).equals(spkiDer(r.publicKey))) {
       throw new KeyStoreStateError('the exported key does not match the recorded public key');
@@ -216,6 +229,22 @@ export class X509KeyStoreService {
   }
 
   /**
+   * A SPIFFE CA signs only through `certifySpiffeIntermediate`. Every other path (UI, bulk, REST,
+   * external API, SCEP, renewal) comes through `certify`, so the check is here.
+   */
+  private async assertGeneralPurpose(certificateId: string | undefined, privateKeyIds: Array<string | null | undefined>): Promise<void> {
+    const keyIds = privateKeyIds.filter((id): id is string => !!id);
+    const matches = [
+      ...(certificateId ? [eq(certificateAuthorities.kmsCertificateId, certificateId)] : []),
+      ...(keyIds.length ? [inArray(certificateAuthorities.kmsKeyId, keyIds)] : []),
+    ];
+    if (matches.length === 0) return;
+    const [reserved] = await db.select({ id: certificateAuthorities.id }).from(certificateAuthorities)
+      .where(and(ne(certificateAuthorities.purpose, 'general'), or(...matches))).limit(1);
+    if (reserved) throw new CaPurposeError();
+  }
+
+  /**
    * Build a certificate and sign it in Transit. Modes, as Cosmian `Certify` had them:
    * - `csr` (+ `preserveCsrKey`): certify the CSR key and subject, keep its extensions;
    * - `publicKeyId`: certify an existing key pair with `subjectName`;
@@ -232,6 +261,7 @@ export class X509KeyStoreService {
       const cert = await this.certificateRow(o.issuerCertificateId);
       if (!cert.privateKeyId) throw new KeyStoreStateError('the issuer certificate has no private key in the key store');
       if (!cert.parsed.isCa) throw new CertificateBuildError('the issuer certificate is not a CA certificate');
+      await this.assertGeneralPurpose(o.issuerCertificateId, [cert.privateKeyId]);
       const key = await this.keyRow(cert.privateKeyId, 'sign');
       if (!cert.parsed.spki.raw.equals(spkiDer(key.publicKey))) throw new KeyStoreStateError('the issuer certificate and its key do not match');
       issuer = { certId: o.issuerCertificateId, parsed: cert.parsed, key };
@@ -259,13 +289,14 @@ export class X509KeyStoreService {
         if (pub.state !== 'active') throw new KeyStoreConflictError(`key ${o.publicKeyId} is not active`);
         links = { publicKeyId: pub.objectType === 'public_key' ? pub.id : pub.publicKeyId ?? undefined, privateKeyId: pub.objectType === 'private_key' ? pub.id : pub.privateKeyId ?? undefined };
         subjectPublicKey = pub.publicKey;
+        await this.assertGeneralPurpose(undefined, [links.privateKeyId]);
         if (!issuer) {
           if (!links.privateKeyId) throw new KeyStoreStateError('a self-signed certificate needs the private key');
           subjectKey = await this.keyRow(links.privateKeyId, 'sign');
         }
       } else {
         const purpose = isCaConfig(o.x509Extensions) ? 'ca' : 'certificate';
-        const created = await this.createKeyPair({ keyAlgorithm: o.keyAlgorithm, sizeInBits: o.keySizeInBits, purpose, tags: o.tags });
+        const created = await this.createKeyPair({ keyAlgorithm: o.keyAlgorithm, sizeInBits: o.keySizeInBits, purpose, tags: o.tags, nonExportable: o.nonExportableKey });
         links = { privateKeyId: created.privateKeyId, publicKeyId: created.publicKeyId };
         subjectPublicKey = created.publicKey;
         if (!issuer) subjectKey = await this.keyRow(created.privateKeyId, 'sign');
@@ -313,6 +344,33 @@ export class X509KeyStoreService {
       tags: JSON.stringify(o.tags ?? []),
     });
     return { certificateId, certificateData: der.toString('hex'), certificatePem, ...links };
+  }
+
+  /** The one certificate that the root of a trust domain signs. */
+  async certifySpiffeIntermediate(o: SpiffeIntermediateOptions): Promise<{ certificatePem: string; issuerPem: string; serialNumber: string; notBefore: Date; notAfter: Date }> {
+    const [ca] = await db.select({ purpose: certificateAuthorities.purpose, status: certificateAuthorities.status }).from(certificateAuthorities)
+      .where(eq(certificateAuthorities.kmsCertificateId, o.issuerCertificateId)).limit(1);
+    if (ca?.purpose !== 'spiffe_root' || ca.status !== 'active') throw new CaPurposeError('the issuer is not the active root of a trust domain');
+    const issuer = await this.certificateRow(o.issuerCertificateId);
+    if (!issuer.privateKeyId) throw new KeyStoreStateError('the issuer certificate has no private key in the key store');
+    const key = await this.keyRow(issuer.privateKeyId, 'sign');
+    if (!issuer.parsed.spki.raw.equals(spkiDer(key.publicKey))) throw new KeyStoreStateError('the issuer certificate and its key do not match');
+    const now = Math.floor(Date.now() / 1000);
+    const notBefore = new Date((now - 60) * 1000); // clocks of other computers
+    const notAfter = new Date(Math.min((now + o.seconds) * 1000, issuer.parsed.notAfter.getTime()));
+    if (notAfter.getTime() <= now * 1000) throw new CertificateBuildError('the root of the trust domain is expired');
+    const config = [
+      'basicConstraints=critical,CA:TRUE,pathlen:0', 'keyUsage=critical,keyCertSign,cRLSign', 'subjectKeyIdentifier=hash', 'authorityKeyIdentifier=keyid',
+      `subjectAltName=URI:spiffe://${o.trustDomain}`, ...(o.cdpUrl ? [`crlDistributionPoints=URI:${o.cdpUrl}`] : []),
+    ].join('\n');
+    const serial = randomSerial();
+    const der = await buildCertificate({
+      subjectName: encodeName({ CN: 'SPIRE server intermediate', O: o.trustDomain }), spki: o.spki,
+      issuerName: issuer.parsed.subjectName, issuerPublicKey: key.publicKey, serial, notBefore, notAfter,
+      extensions: buildExtensionsFromConfig(config, { subjectPublicKey: spkiBits(o.spki), issuerKeyId: issuer.parsed.keyId }),
+      signer: (tbs) => bao('sign', () => this.store.sign(key.ref, tbs, signatureAlgorithmFor(key.publicKey).hash)),
+    });
+    return { certificatePem: derToPem(der, 'CERTIFICATE'), issuerPem: issuer.certificatePem, serialNumber: serial.toString('hex'), notBefore, notAfter };
   }
 
   /**
