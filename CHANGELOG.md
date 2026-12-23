@@ -1,3 +1,22 @@
+## v4.1.1 (2026-12-23)
+
+**Security fix of the external sign API**
+
+This release fixes the security advisory [GHSA-224j-9rg9-9jxj](https://github.com/oriolrius/pki-manager-web/security/advisories/GHSA-224j-9rg9-9jxj) (high). Versions 4.0.0 and 4.1.0 are affected when they have an integration (Kubernetes, SCEP or generic). Upgrade the backend image. The advisory has the steps to check the certificates that were issued before.
+
+- The external sign route and the certificate builder read a certificate request in the same way. A request has one PEM block and one extension request.
+- SPIFFE IDs are not accepted for the present integration kinds. Other URI names and the `otherName` values are stored, audited and shown in the web UI.
+- Migration `0020` runs at the start of the backend. It adds one column.
+
+### Fix
+
+- **crypto**: search a PEM block in linear time
+- **external**: make the names critical when the subject is empty
+- **external**: read a certificate request in one exact form
+- **external**: accept a CSR whose only identity is an otherName
+- **external**: record the whole identity that the certificate carries
+- **external**: check the CSR extensions that the certificate builder signs
+
 ## v4.1.0 (2026-11-27)
 
 **Links to the source code and the website, and a clear account of the key store**
