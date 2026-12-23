@@ -1,0 +1,21 @@
+@startuml 15-workload-identity-demo
+!include ../ssh/explainer/diagrams/theme-oriolrius.puml
+title The demo: who proves what
+left to right direction
+node "**One machine with Docker**" as host {
+  component "**FastAPI app**\nno password" as app
+  component "**Tunnel of the app**\nidentity /app" as t1
+  component "**Tunnel of the database**\nidentity /db" as t2
+  database "**PostgreSQL**\nno network" as db
+  component "**SPIRE agent**\nreads the container labels" as agent
+  component "**SPIRE server**\nintermediate CA" as spire
+}
+component "**PKI Manager**\nroot key in OpenBao" as pki
+app --> t1 : socket
+t1 --> t2 : TLS, both sides\ncheck the identity
+t2 --> db : socket
+agent --> t1 : certificate, 1 hour
+agent --> t2 : certificate, 1 hour
+spire --> agent : identities
+pki --> spire : intermediate, 7 days
+@enduml

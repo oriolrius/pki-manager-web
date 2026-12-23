@@ -41,7 +41,7 @@ Dots → `/` segments; `$id` = param; `routeTree.gen.ts` is **generated** (route
 | `index.tsx` / `callback.tsx` | `/` / `/callback` (OIDC) |
 | `cas.tsx` · `cas.new.tsx` · `cas.$id.tsx` | `/cas` · `/cas/new` · `/cas/$id` |
 | `certificates.tsx` · `.new` · `.bulk` · `.$id` | `/certificates[...]` |
-| `spiffe.tsx` · `spiffe.domains.new.tsx` · `spiffe.domain.tsx` | `/spiffe` · `/spiffe/domains/new` · `/spiffe/domain?domain=` |
+| `spiffe.tsx` · `spiffe.demo.tsx` · `spiffe.domains.new.tsx` · `spiffe.domain.tsx` | `/spiffe` · `/spiffe/demo` · `/spiffe/domains/new` · `/spiffe/domain?domain=` |
 | `clusters.tsx` / `api-docs.tsx` | `/clusters` / `/api-docs` |
 
 `_authenticated.tsx` exists but its folder is **empty/unused** — auth is enforced globally.

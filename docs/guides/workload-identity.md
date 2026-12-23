@@ -7,7 +7,7 @@ checks it.
 
 [SPIRE](https://spiffe.io/docs/latest/spire-about/) is the software that gives these identities. PKI
 Manager keeps the root key of the domain in OpenBao, signs the intermediate CA of the SPIRE server,
-and gives you the files to start that server. The reasons are in
+and gives you one command to start that server. The reasons are in
 [decision-020](../../backlog/decisions/decision-020%20-%20SPIFFE-control-plane-with-SPIRE-as-the-issuer.md).
 
 ![The SPIRE server asks PKI Manager for an intermediate CA. OpenBao signs it with the root key. The SPIRE agents ask the SPIRE server for the identities of your programs](../diagrams/svg/14-workload-identity.svg)
@@ -24,6 +24,36 @@ and gives you the files to start that server. The reasons are in
 - The machine must reach PKI Manager over HTTPS. A private TLS certificate is permitted: you give its CA in the form.
 - The `admin` role, if login is on. If login is off, see [`ALLOW_UNAUTHENTICATED_SPIFFE`](../operations/deployment.md).
 
+## Try the demo first
+
+The demo shows the result before you set up a domain: a FastAPI app reads PostgreSQL, and the app has
+no password. It needs one machine with Docker and Docker Compose. Rootless Docker does not work.
+
+![The app connects to its tunnel by a socket. The two tunnels check the identity of each other. The tunnel of the database connects to PostgreSQL by a socket](../diagrams/svg/15-workload-identity-demo.svg)
+
+1. Open **Workload Identity**, then **Demo**. Check the address of PKI Manager and select **Create demo**.
+2. Run the command that the page shows. It needs no `sudo` if your user can use Docker.
+3. Read the result in the terminal:
+
+```text
+  ALLOWED  The app reads PostgreSQL. It has no password.
+  REFUSED  A container with no label asks for an identity.
+  REFUSED  A tunnel with no identity connects to the database.
+  REFUSED  A program with a valid identity, but not the one of the app.
+  REFUSED  A client with no certificate.
+```
+
+The app is at `http://localhost:18080`, only on that machine. For a different port, write
+`DEMO_PORT=18090` before `sh` in the command. The files are in `~/pki-manager/pki-manager-demo`: the
+file `compose.yaml` is an example for your own programs. `./demo.sh check` runs the check again.
+
+To remove it, run `./demo.sh remove` in that folder, then select **Remove demo** in PKI Manager. The
+first removes the containers, the volumes and the folder. The second deletes the test domain, its two
+CAs and their keys. The public images stay on the machine.
+
+The demo is for a test only. Its SPIRE agent can read the Docker socket, and a person who can start
+containers on that machine can give a container the label of the app, and thus its identity.
+
 ## 1. Create the domain
 
 1. Open **Workload Identity**, then **New domain**.
@@ -38,6 +68,30 @@ hosts. You see both in the list of certificate authorities. They cannot issue ot
 
 ## 2. Start the identity server
 
+The page shows one command. Run it on the machine of the identity server:
+
+```bash
+curl -fsSL https://pki.corp.example/api/v1/install/run.sh \
+  | sudo sh -s -- server https://pki.corp.example 3pXq...
+```
+
+The last word is a code. It works one time, for 30 minutes, and PKI Manager stores only its hash. A
+new command or a download cancels the older code. The page changes by itself when a machine uses the
+code, and when the root signs the intermediate CA.
+
+**View script** shows what the command runs. The script is the same for each installation, and it has no secret:
+
+1. It checks `curl`, `tar`, Docker, Docker Compose, port 8081 and the connection to PKI Manager. If a
+   check fails, it stops and the code stays valid.
+2. It sends the code and gets the files of the server, with a new token.
+3. It writes them to `/opt/pki-manager/spire-corp-example`, or below `~/pki-manager` without `sudo`.
+4. It runs `docker compose up -d` there.
+
+**If PKI Manager has a private TLS certificate**, the page gives you the file `pki-manager-tls-ca.crt`.
+Copy it to the machine first, and run the command in the folder of that file.
+
+### Without the command
+
 Select **Download files**, copy the archive to the machine, and run:
 
 ```bash
@@ -46,8 +100,8 @@ cd spire-corp-example
 docker compose up -d
 ```
 
-The archive contains a new token, in `secrets/token.env`. PKI Manager stores only its hash and cannot
-show it again. The page changes by itself when the root signs the intermediate CA.
+These are the same files. The archive contains a new token, in `secrets/token.env`. PKI Manager stores
+only its hash and cannot show it again.
 
 ## 3. Check it
 
@@ -97,8 +151,10 @@ renew. The page and the dashboard show the date when the identities stop.
 
 ### Change the token
 
-1. Select **New token and files**, and download the files.
-2. Extract them over the old ones and run `docker compose up -d`.
+1. Select **New token**, and run the command on the machine of the identity server. It replaces the
+   files and starts the server again. You can also download the files, extract them over the old
+   ones and run `docker compose up -d`.
+2. Wait until the new token has a last use.
 3. Revoke the old token.
 
 A domain has two tokens at most. SPIRE uses the new token at its next renewal: until then its last
@@ -117,7 +173,7 @@ docker run --rm -v spire-corp-example_server-data:/data:ro -v "$PWD":/backup alp
 docker compose start
 ```
 
-Keep the file as a secret. To restore it on a new machine, extract the archive of PKI Manager, then:
+Keep the file as a secret. To restore it on a new machine, download the files, extract the archive, then:
 
 ```bash
 docker compose create
@@ -140,7 +196,7 @@ add the hosts and the rules again. PKI Manager signs 30 intermediates in one hou
   signing key of the SPIRE server, stop the server and make a new domain: the copied key can sign
   identities until its intermediate ends, 7 days at most.
 - PKI Manager cannot change the root of a domain yet. The root is valid for 10 years.
-- The files are for Docker Compose. There are no files for Kubernetes yet.
+- The command and the files are for Docker Compose. There are no files for Kubernetes yet.
 - **Do not go back to a version of PKI Manager without this function** while you have a domain. An
   older version does not know that the two CAs are reserved, and it can issue any certificate with
   them. Restore the backup of before the upgrade instead.

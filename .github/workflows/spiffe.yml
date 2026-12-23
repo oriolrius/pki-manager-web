@@ -1,6 +1,7 @@
 name: Workload identity
 
-# tests/spiffe/e2e.sh: a real SPIRE server below a root of PKI Manager and OpenBao.
+# A real SPIRE server below a root of PKI Manager and OpenBao: the signing (e2e.sh), and the install
+# command with its demo (install.sh).
 
 on:
   pull_request:
@@ -27,9 +28,13 @@ concurrency:
 
 jobs:
   spire:
-    name: SPIRE below a PKI Manager root
+    name: SPIRE below a PKI Manager root (${{ matrix.test }})
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        test: [e2e, install]
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -49,4 +54,4 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Run the end-to-end test
-        run: tests/spiffe/e2e.sh
+        run: tests/spiffe/${{ matrix.test }}.sh
