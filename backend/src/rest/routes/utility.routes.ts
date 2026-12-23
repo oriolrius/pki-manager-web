@@ -843,6 +843,11 @@ export async function utilityRoutes(fastify: FastifyInstance): Promise<void> {
             default: 0,
             description: 'Number of items to skip',
           },
+          upTo: {
+            type: 'integer',
+            minimum: 1,
+            description: 'The pagination.upTo of the first page: rows written after it do not move the next pages',
+          },
         },
       },
       response: {
@@ -875,6 +880,7 @@ export async function utilityRoutes(fastify: FastifyInstance): Promise<void> {
                 limit: { type: 'integer' },
                 offset: { type: 'integer' },
                 hasMore: { type: 'boolean' },
+                upTo: { type: 'integer', description: 'Send it with the next pages' },
               },
             },
           },
@@ -887,8 +893,8 @@ export async function utilityRoutes(fastify: FastifyInstance): Promise<void> {
   }, async (request, reply) => {
     if (!canReadAudit(request.user)) return sendError(reply, 403, 'FORBIDDEN', 'Admin role required');
     try {
-      const { items, totalCount, limit, offset } = await listAuditLog(db, request.query, request.ip);
-      return { items, totalCount, pagination: { limit, offset, hasMore: offset + items.length < totalCount } };
+      const { items, totalCount, limit, offset, upTo } = await listAuditLog(db, request.query, request.ip);
+      return { items, totalCount, pagination: { limit, offset, hasMore: offset + items.length < totalCount, upTo } };
     } catch (error) {
       logger.error({ error }, 'Audit log query failed');
       return sendError(reply, 500, 'AUDIT_ERROR', 'Failed to query audit logs');

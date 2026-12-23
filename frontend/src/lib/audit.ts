@@ -12,6 +12,8 @@ export interface AuditSearch {
   from?: string;
   to?: string;
   page?: number;
+  /** The last row when the person opened page 1: new rows do not move the pages. */
+  upTo?: number;
 }
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -21,12 +23,13 @@ const text = (value: unknown): string | undefined => (typeof value === 'string' 
 
 /** TanStack Router `validateSearch`: a value that is not valid is dropped. */
 export function validateAuditSearch(search: Record<string, unknown>): AuditSearch {
-  const page = Number(search.page);
+  const positive = (value: unknown) => (Number.isInteger(Number(value)) && Number(value) > 0 ? Number(value) : undefined);
+  const page = positive(search.page);
   return {
     area: typeof search.area === 'string' && Object.hasOwn(AUDIT_AREAS, search.area) ? search.area as AuditSearch['area'] : undefined,
     result: typeof search.result === 'string' && Object.hasOwn(AUDIT_RESULTS, search.result) ? search.result as AuditSearch['result'] : undefined,
     who: text(search.who), object: text(search.object), from: day(search.from), to: day(search.to),
-    page: Number.isInteger(page) && page > 1 ? page : undefined,
+    page: page === 1 ? undefined : page, upTo: positive(search.upTo),
   };
 }
 
@@ -39,7 +42,7 @@ export function auditListInput(s: AuditSearch) {
     endDate: s.to ? seconds(s.to, '23:59:59') : undefined,
     // Without an area, the steps of the key store and the reads of this log hide what people did.
     includeInternal: s.area ? undefined : false,
-    limit: AUDIT_PAGE_SIZE, offset: ((s.page ?? 1) - 1) * AUDIT_PAGE_SIZE,
+    limit: AUDIT_PAGE_SIZE, offset: ((s.page ?? 1) - 1) * AUDIT_PAGE_SIZE, upTo: s.upTo,
   };
 }
 
@@ -54,7 +57,7 @@ const OPERATIONS: Record<string, string> = {
   'ssh.host.register': 'Add an SSH host', 'ssh.host.issue': 'Issue an SSH host certificate', 'ssh.host.renew': 'Renew an SSH host certificate', 'ssh.host.revoke': 'Revoke an SSH host', 'ssh.host.offboard': 'Remove an SSH host', 'ssh.host.register_pubkey': 'Register an SSH host key', 'ssh.host.block': 'Block an SSH host', 'ssh.host.unblock': 'Unblock an SSH host',
   'ssh.identity.create': 'Add an SSH user', 'ssh.identity.disable': 'Disable an SSH user',
   'ssh.cert.issue': 'Issue an SSH certificate', 'ssh.cert.renew': 'Renew an SSH certificate', 'ssh.cert.revoke': 'Revoke an SSH certificate', 'ssh.cert.purge': 'Remove SSH certificates',
-  'ssh.principal.create': 'Create an SSH principal', 'ssh.principal.update': 'Change an SSH principal', 'ssh.principal.delete': 'Delete an SSH principal', 'ssh.principal.map': 'Add an SSH principal to a host', 'ssh.principal.unmap': 'Remove an SSH principal from a host', 'ssh.principal.revoke_grant': 'Take an SSH principal from a user', 'ssh.principal.mark_pushed': 'Send SSH principals to a host',
+  'ssh.principal.create': 'Create an SSH principal', 'ssh.principal.update': 'Change an SSH principal', 'ssh.principal.delete': 'Delete an SSH principal', 'ssh.principal.map': 'Add an SSH principal to a host', 'ssh.principal.unmap': 'Remove an SSH principal from a host', 'ssh.principal.revoke_grant': 'Take an SSH principal from a user', 'ssh.principal.mark_pushed': 'Mark SSH principals as deployed on a host',
   'ssh.krl.generate': 'Make a KRL', 'ssh.krl.publish': 'Publish a KRL', 'ssh.krl.distribute': 'Fetch a KRL', 'ssh.host_krl.generate': 'Make a host KRL',
   'ssh.token.mint': 'Create an SSH fleet token', 'ssh.token.revoke': 'Revoke an SSH fleet token', 'ssh.external.sign': 'Sign an SSH certificate for a token', 'ssh.external.principals.fetch': 'Fetch SSH principals',
   'ssh.zone.create': 'Create an SSH zone', 'ssh.zone.update': 'Change an SSH zone', 'ssh.zone.archive': 'Archive an SSH zone',
