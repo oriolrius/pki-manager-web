@@ -6,7 +6,7 @@
 #                               (settings: see lib.sh). The server part needs a free port 8081.
 # shellcheck disable=SC2034  # lib.sh reads it
 ID="spiffe-install-$$"
-DOMAIN="install-$$.test"
+DOMAIN="install$$.test"
 DEMO=; SERVER=
 test_cleanup() {
   [ -x "$DEMO/demo.sh" ] && "$DEMO/demo.sh" remove >/dev/null 2>&1
@@ -15,7 +15,7 @@ test_cleanup() {
 }
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 export HOME="$W/home"; mkdir "$HOME"
-DEMO="$HOME/pki-manager/pki-manager-demo"; SERVER="$HOME/pki-manager/spire-install-$$-test"
+DEMO="$HOME/pki-manager/pki-manager-demo"; SERVER="$HOME/pki-manager/spire-install$$-test"
 URL="https://host.docker.internal:$TLS_PORT"; CA="$W/tls/ca.crt"
 export DEMO_PORT; DEMO_PORT="$(free_port)"
 if [ -n "$(docker ps -aq --filter label=com.docker.compose.project=pki-manager-demo)" ]; then echo "a demo is on this machine: remove it first"; exit 1; fi

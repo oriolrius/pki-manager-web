@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { distance, domainNameProblem, domainOfSubject, folderOf, installCommand, pkiUrlProblem } from './spiffe';
+import { distance, domainNameProblem, domainOfSubject, installCommand, pkiUrlProblem } from './spiffe';
 
 it.each([
   ['https://pki.corp.example', true], ['http://host.docker.internal:52081', true],
@@ -16,8 +16,7 @@ it('gives the distance in one unit', () => {
   expect(distance('2026-12-21T11:00:00Z', now)).toBe('2 days ago');
 });
 
-it('names the folder and finds the domain of a reserved CA', () => {
-  expect(folderOf('corp.example')).toBe('spire-corp-example');
+it('finds the domain of a reserved CA', () => {
   expect(domainOfSubject('CN=SPIFFE root, O=corp.example')).toBe('corp.example');
   expect(domainOfSubject('CN=x')).toBeNull();
 });

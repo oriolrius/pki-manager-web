@@ -356,7 +356,7 @@ export async function externalRoutes(fastify: FastifyInstance) {
     }
     // RFC 5280 4.1.2.6: an empty subject is valid when the SAN extension carries the identity
     // (cert-manager Ingress certificates have no CN). Require a CN or at least one SAN.
-    if (!parsed.cn && parsed.sanDns.length + parsed.sanIp.length + parsed.sanEmail.length + parsed.sanUri.length === 0) {
+    if (!parsed.cn && parsed.sanDns.length + parsed.sanIp.length + parsed.sanEmail.length + parsed.sanUri.length + parsed.sanOther.length === 0) {
       return reply.code(400).send({
         error: { code: 'INVALID_CSR', message: 'CSR must include a subject CN or at least one SAN' },
       });

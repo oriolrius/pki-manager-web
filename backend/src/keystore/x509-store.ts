@@ -357,7 +357,7 @@ export class X509KeyStoreService {
     if (!issuer.parsed.spki.raw.equals(spkiDer(key.publicKey))) throw new KeyStoreStateError('the issuer certificate and its key do not match');
     const now = Math.floor(Date.now() / 1000);
     const notBefore = new Date((now - 60) * 1000); // clocks of other computers
-    const notAfter = new Date(Math.min((now + o.seconds) * 1000, issuer.parsed.notAfter.getTime()));
+    const notAfter = new Date(Math.min(notBefore.getTime() + o.seconds * 1000, issuer.parsed.notAfter.getTime()));
     if (notAfter.getTime() <= now * 1000) throw new CertificateBuildError('the root of the trust domain is expired');
     const config = [
       'basicConstraints=critical,CA:TRUE,pathlen:0', 'keyUsage=critical,keyCertSign,cRLSign', 'subjectKeyIdentifier=hash', 'authorityKeyIdentifier=keyid',

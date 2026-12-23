@@ -3,11 +3,11 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { ConfigSnippet } from '@/components/ConfigSnippet';
 import { Callout } from '@/components/ssh/Callout';
 import { getApiUrl } from '@/lib/config';
-import { dateTime, folderOf, installCommand, saveBlob, TLS_CA_FILE } from '@/lib/spiffe';
+import { dateTime, installCommand, saveBlob, TLS_CA_FILE } from '@/lib/spiffe';
 import { trpc } from '@/lib/trpc';
 
 export interface InstallCode { code: string; expiresAt: string }
-interface Kit { files: { path: string; content: string; mode: number }[] }
+interface Kit { files: { path: string; content: string; mode: number }[]; folder: string }
 
 const BUTTON = 'inline-flex min-h-9 items-center gap-2 rounded-md border px-3 py-1.5 text-sm font-medium hover:bg-muted disabled:opacity-50';
 
@@ -43,14 +43,13 @@ export function InstallPanel({ domain, kind, initialCode, running = false, disab
   const newCode = trpc.spiffe.createCode.useMutation({ onSuccess: (data) => { setCode(data); setKit(null); void utils.spiffe.get.invalidate({ name: domain }); } });
   const download = trpc.spiffe.renewKit.useMutation({
     onSuccess: (data) => {
-      setKit({ files: data.files });
+      setKit({ files: data.files, folder: data.folder });
       setCode(undefined);
       void utils.spiffe.get.invalidate({ name: domain });
-      saveBlob(Uint8Array.from(atob(data.archive), (c) => c.charCodeAt(0)), 'application/x-tar', `${folder}.tar`);
+      saveBlob(Uint8Array.from(atob(data.archive), (c) => c.charCodeAt(0)), 'application/x-tar', `${data.folder}.tar`);
     },
   });
   const seconds = useCountdown(code?.expiresAt);
-  const folder = kind === 'demo' ? 'pki-manager-demo' : folderOf(domain);
   const d = query.data;
   const used = code && d?.code?.expiresAt === code.expiresAt ? d.code.usedAt : null;
   const signed = d?.intermediates[0];
@@ -89,7 +88,7 @@ export function InstallPanel({ domain, kind, initialCode, running = false, disab
       {kit && (
         <>
           <Callout tone="warn" title="Keep the archive private">It contains a new token. PKI Manager keeps only its hash, so it cannot show the token again. The download replaced the command.</Callout>
-          <ConfigSnippet title="Copy the archive to that machine, then run this" language="shell" content={`tar -xpf ${folder}.tar\ncd ${folder}\n${kind === 'demo' ? './demo.sh up' : 'docker compose up -d'}`} />
+          <ConfigSnippet title="Copy the archive to that machine, then run this" language="shell" content={`tar -xpf ${kit.folder}.tar\ncd ${kit.folder}\n${kind === 'demo' ? './demo.sh up' : 'docker compose up -d'}`} />
           <details className="rounded-md border">
             <summary className="cursor-pointer px-3 py-2 text-sm font-medium">See the {kit.files.length} files</summary>
             <div className="space-y-4 border-t p-3">

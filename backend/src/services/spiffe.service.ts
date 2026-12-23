@@ -16,7 +16,7 @@ import { makeTar } from '../lib/tar.js';
 import { getCAService } from './ca.service.js';
 import { getIntegrationService } from './integration.service.js';
 import { DEMO_FOLDER, demoKit } from './spiffe-demo-kit.js';
-import { serverKit, slugOf, type KitFile } from './spiffe-kit.js';
+import { folderOf, serverKit, type KitFile } from './spiffe-kit.js';
 import type { ServiceContext } from './types.js';
 
 const MAX_SECONDS = 7 * 24 * 3600;
@@ -50,6 +50,8 @@ export interface DomainKit {
   token: string;
   files: KitFile[];
   archive: Buffer;
+  /** The name of the folder and of the archive. */
+  folder: string;
 }
 
 /** Trust domain rules of the SPIFFE ID specification, and no leading or trailing dot or dash. */
@@ -123,8 +125,8 @@ export class SpiffeService {
     const { token } = await getIntegrationService().register(ctx, { name: `SPIRE server of ${d.name}`, caId: d.caId, kind: 'spire', createdBy });
     const input = { trustDomain: d.name, pkiUrl: d.pkiUrl, pkiTlsCaPem: d.pkiTlsCaPem, nodeCaPem, token };
     const files = d.demo ? demoKit({ ...input, rootPem }) : serverKit(input);
-    const folder = d.demo ? DEMO_FOLDER : `spire-${slugOf(d.name)}`;
-    return { token, files, archive: Buffer.from(makeTar(files.map((f) => ({ ...f, path: `${folder}/${f.path}` })))) };
+    const folder = d.demo ? DEMO_FOLDER : folderOf(d.name);
+    return { token, files, folder, archive: Buffer.from(makeTar(files.map((f) => ({ ...f, path: `${folder}/${f.path}` })))) };
   }
 
   /** The domain and its CAs. The token comes later, with the files or with an install code. */
@@ -165,8 +167,9 @@ export class SpiffeService {
 
   /** What the UI shows first: the date when all identities stop, and the next action. */
   private async summary(ctx: ServiceContext, d: SpiffeTrustDomain) {
+    // The server uses the intermediate that it got last, also when an older one ends later.
     const [last] = await ctx.db.select().from(spiffeIntermediates).where(eq(spiffeIntermediates.domainId, d.id))
-      .orderBy(desc(spiffeIntermediates.notAfter)).limit(1);
+      .orderBy(desc(spiffeIntermediates.createdAt), desc(sql`rowid`)).limit(1);
     const tokens = await this.activeTokens(ctx, d.caId);
     const now = Date.now();
     let health: 'waiting' | 'healthy' | 'renewal_late' | 'expired' | 'stopped' | 'archived' = 'waiting';

@@ -17,6 +17,7 @@ import { appRouter } from '../../trpc/router.js';
 import { createContext } from '../../trpc/context.js';
 import { registerRestApi } from '../index.js';
 import { externalRoutes } from './external.routes.js';
+import { folderOf } from '../../services/spiffe-kit.js';
 import { spireRoutes, ttlSeconds } from './spire.routes.js';
 
 const DOMAIN = `d${Date.now()}.test`;
@@ -140,7 +141,7 @@ describe('SPIRE upstream routes', () => {
     expect(cert.ca).toBe(true);
     expect(cert.subjectAltName).toBe(`URI:spiffe://${DOMAIN}`);
     const life = new Date(cert.validTo).getTime() - Date.now();
-    expect(life).toBeGreaterThan(7 * 86_400_000 - 60_000);
+    expect(life).toBeGreaterThan(7 * 86_400_000 - 75_000);
     expect(life).toBeLessThanOrEqual(7 * 86_400_000);
     // basicConstraints CA:TRUE pathlen:0, keyUsage keyCertSign + cRLSign
     expect(cert.raw.includes(Buffer.from('30060101ff020100', 'hex'))).toBe(true);
@@ -151,7 +152,11 @@ describe('SPIRE upstream routes', () => {
   });
   it2('use the ttl of the request', async () => {
     const cert = new X509Certificate((await sign(undefined, undefined, { ttl: 3600 })).body.data!.certificate);
-    expect(Math.round((new Date(cert.validTo).getTime() - Date.now()) / 60_000)).toBeCloseTo(60, -1);
+    expect(new Date(cert.validTo).getTime() - new Date(cert.validFrom).getTime()).toBe(3_600_000);
+    // The server uses this one now, and the one of 7 days before it does not count.
+    expect((await caller.spiffe.get({ name: DOMAIN })).identitiesStopAt).toBe(new Date(cert.validTo).toISOString());
+    const week = new X509Certificate((await sign()).body.data!.certificate);
+    expect(new Date(week.validTo).getTime() - new Date(week.validFrom).getTime()).toBe(7 * 86_400_000);
   });
   it2('refuse, with a text for the SPIRE log and an audit row', async () => {
     const other = `other-${DOMAIN}`;
@@ -234,6 +239,12 @@ describe('trust domain input', () => {
     for (const bad of ['http://localhost:52081', 'https://127.0.0.1', 'https://[::1]/', 'http://pki.example.com', 'ftp://a', 'https://u:p@a', 'https://a/?x=1', 'https://a/"', 'nothing']) expect(() => checkPkiUrl(bad), bad).toThrow();
     expect(checkPkiUrl('https://pki.example.com/')).toBe('https://pki.example.com');
     expect(checkPkiUrl('http://host.docker.internal:52081')).toBe('http://host.docker.internal:52081');
+  });
+  it('gives each domain its own short folder name', () => {
+    expect(folderOf('corp.example')).toBe('spire-corp-example');
+    const names = ['corp.example', 'corp-example', 'corp_example', 'corp..example', 'a-'.repeat(120) + 'a', 'a-'.repeat(120) + 'b', 'a'.repeat(255)].map(folderOf);
+    expect(new Set(names).size).toBe(names.length);
+    for (const n of names) expect(n).toMatch(/^[a-z0-9-]{1,60}$/);
   });
   it('reads the ttl forms of Vault', () => {
     expect([604800, '604800', '3600s', '168h', '', undefined].map(ttlSeconds)).toEqual([604800, 604800, 3600, 604800, undefined, undefined]);

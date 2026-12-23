@@ -64,7 +64,7 @@ beforeEach(() => {
   Object.assign(h, { list: [], domain: undefined, error: null, changesAllowed: true });
   h.activity.mockReturnValue({ data: { items: [], hasMore: false }, isError: false });
   h.createCode.mockResolvedValue(code);
-  h.renewKit.mockResolvedValue({ files, archive: btoa('TAR') });
+  h.renewKit.mockResolvedValue({ files, folder: 'spire-corp-example', archive: btoa('TAR') });
 });
 afterEach(() => { vi.unstubAllGlobals(); });
 
