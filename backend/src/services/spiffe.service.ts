@@ -81,7 +81,7 @@ export function checkPkiUrl(text: string): string {
 
 function checkTlsCa(text: string | undefined): string | undefined {
   if (!text?.trim()) return undefined;
-  const blocks = text.match(/-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g) ?? [];
+  const blocks = text.match(/-----BEGIN CERTIFICATE-----[^-]+-----END CERTIFICATE-----/g) ?? [];
   if (blocks.length === 0 || blocks.length > 5 || text.includes('PRIVATE KEY')) throw new SpiffeError('INVALID', 'The TLS CA must be 1 to 5 PEM certificates and no key');
   try { return blocks.map((b) => new X509Certificate(b).toString().trim()).join('\n'); } catch { throw new SpiffeError('INVALID', 'The TLS CA is not a certificate'); }
 }
