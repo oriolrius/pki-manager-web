@@ -18,7 +18,12 @@ export interface AuditSearch {
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 export const FIRST_DAY = '2000-01-01';
-const day = (value: unknown): string | undefined => (typeof value === 'string' && DAY.test(value) && value >= FIRST_DAY && !Number.isNaN(Date.parse(value)) ? value : undefined);
+const day = (value: unknown): string | undefined => {
+  if (typeof value !== 'string' || !DAY.test(value) || value < FIRST_DAY) return undefined;
+  // The parser reads 2026-02-31 as March 3, so the day must stay the same.
+  const date = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value) ? value : undefined;
+};
 const text = (value: unknown): string | undefined => (typeof value === 'string' || typeof value === 'number') && String(value).trim() ? String(value).slice(0, 200) : undefined;
 
 /** TanStack Router `validateSearch`: a value that is not valid is dropped. */

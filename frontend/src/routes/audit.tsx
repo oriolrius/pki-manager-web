@@ -104,7 +104,7 @@ function AuditPage() {
 
       {query.isError ? <p role="alert" className="py-8 text-center text-destructive">Cannot read the audit log: {query.error.message}</p>
         : query.isLoading ? <p className="py-8 text-center text-muted-foreground">Loading...</p>
-        : rows.length === 0 ? <p className="rounded-lg border py-8 text-center text-muted-foreground">{filtered ? 'No row agrees with the filters.' : 'The log is empty.'}</p>
+        : rows.length === 0 ? <p className="rounded-lg border py-8 text-center text-muted-foreground">{total > 0 ? 'This page is empty.' : filtered ? 'No row agrees with the filters.' : 'The log is empty.'}</p>
         : (
           <div className={`overflow-x-auto rounded-lg border ${query.isPlaceholderData ? 'opacity-60' : ''}`}>
             <table className="w-full text-left text-sm">
@@ -142,7 +142,7 @@ function AuditPage() {
           <button type="button" className="underline" disabled={query.isFetching} onClick={() => (search.upTo ? set({}) : void query.refetch())}>Refresh</button>
           <div className="flex items-center gap-2">
             <span>{total} {total === 1 ? 'row' : 'rows'}. Page {page} of {pages}</span>
-            <button type="button" aria-label="Previous page" className={PAGE_BUTTON} disabled={page <= 1 || query.isPlaceholderData} onClick={() => go(page - 1)}><ChevronLeft className="h-4 w-4" /></button>
+            <button type="button" aria-label="Previous page" className={PAGE_BUTTON} disabled={page <= 1 || query.isPlaceholderData} onClick={() => go(Math.min(page - 1, pages))}><ChevronLeft className="h-4 w-4" /></button>
             <button type="button" aria-label="Next page" className={PAGE_BUTTON} disabled={page >= pages || query.isPlaceholderData} onClick={() => go(page + 1)}><ChevronRight className="h-4 w-4" /></button>
           </div>
         </div>
