@@ -4,6 +4,8 @@
  */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { once } from 'node:events';
+import { createServer, type AddressInfo } from 'node:net';
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -213,9 +215,21 @@ describe('scripts', () => {
     expect(resolve('https://pki.example.com:8443')).not.toContain('--resolve');
   });
 
+  it('the port check sees a program on a different local address', async () => {
+    const server = createServer().listen(0, '127.0.0.2');
+    await once(server, 'listening');
+    const functions = INSTALL_SCRIPT.slice(INSTALL_SCRIPT.indexOf('port_is_free() {'), INSTALL_SCRIPT.indexOf('main() {'));
+    const free = (port: number) => execFileSync('sh', ['-c', `${functions}\nnobody_listens $1 && echo free || echo busy`, 'sh', String(port)]).toString().trim();
+    const { port } = server.address() as AddressInfo;
+    expect(free(port)).toBe('busy');
+    server.close();
+    await once(server, 'close');
+    expect(free(port)).toBe('free');
+  });
+
   it('a server of a different domain on port 8081 stops the script before it uses the code', () => {
-    const start = INSTALL_SCRIPT.indexOf('  elif ! port_is_free 8081'), end = INSTALL_SCRIPT.indexOf('  call -f -o /dev/null');
-    const check = (project: string) => execFileSync('sh', ['-c', `die() { echo "STOP $*"; exit 0; }; port_is_free() { return 1; }
+    const start = INSTALL_SCRIPT.indexOf('  elif ! nobody_listens 8081'), end = INSTALL_SCRIPT.indexOf('  call -f -o /dev/null');
+    const check = (project: string) => execFileSync('sh', ['-c', `die() { echo "STOP $*"; exit 0; }; nobody_listens() { return 1; }
 docker() { case "$*" in *"compose.project=spire-corp-example"*) echo id;; esac; }
 FOLDER=$1; if false; then :\n${INSTALL_SCRIPT.slice(start, end)}\necho GO`, 'sh', project]).toString().trim();
     expect(check('spire-corp-example')).toBe('GO');

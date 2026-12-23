@@ -33,6 +33,10 @@ port_is_free() { # 7: nothing listens there
   [ "$rc" = 7 ]
 }
 
+nobody_listens() { # on any address of this machine: the server opens the port on all of them
+  ! cat /proc/net/tcp /proc/net/tcp6 2>/dev/null | grep -q ":$(printf '%04X' "$1") [0-9A-F]*:0000 0A" && port_is_free "$1"
+}
+
 main() {
   [ $# -ge 3 ] || die "use: sh run.sh <folder> <address of PKI Manager> <code> [CA file]"
   FOLDER=$1; URL=$2; CODE=$3; CA=
@@ -54,7 +58,7 @@ main() {
     case "$PORT" in ''|0*|*[!0-9]*|??????*) die "DEMO_PORT must be a number from 1 to 65535";; esac
     [ "$PORT" -le 65535 ] || die "DEMO_PORT must be a number from 1 to 65535"
     port_is_free "$PORT" || die "port $PORT is in use. Set another one: DEMO_PORT=18090"
-  elif ! port_is_free 8081; then
+  elif ! nobody_listens 8081; then
     # Our own server is there when the token changes. Any other program is a problem.
     [ -n "$(docker ps -q --filter publish=8081 --filter label=com.docker.compose.service=spire-server --filter "label=com.docker.compose.project=$FOLDER")" ] || die "port 8081 is in use by a different program or a different identity server"
   fi
