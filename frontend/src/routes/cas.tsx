@@ -1,6 +1,7 @@
 import { useCurrentTime } from '@/lib/use-current-time';
 import { createFileRoute, useNavigate, Outlet, useMatchRoute } from '@tanstack/react-router';
 import { trpc } from '@/lib/trpc';
+import { domainOfSubject } from '@/lib/spiffe';
 
 export const Route = createFileRoute('/cas')({
   component: CertificateAuthorities,
@@ -98,6 +99,9 @@ function CertificateAuthorities() {
                         <td className="px-4 py-3">
                           <div className="text-sm font-medium">{commonName}</div>
                           <div className="text-xs text-muted-foreground font-mono truncate max-w-xs">{ca.subject}</div>
+                          {ca.purpose !== 'general' && (
+                            <div className="text-xs text-primary">{ca.purpose === 'spiffe_root' ? 'Root' : 'Node CA'} of the workload domain {domainOfSubject(ca.subject)}</div>
+                          )}
                         </td>
                         <td className="px-4 py-3">
                           {ca.keyAlgorithm ? (

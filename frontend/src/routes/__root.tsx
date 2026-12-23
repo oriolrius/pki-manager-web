@@ -2,7 +2,7 @@ import { createRootRoute, Outlet, Link, useMatchRoute, useRouterState } from '@t
 import { TanStackRouterDevtools } from '@tanstack/router-devtools';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faChartLine, faShield, faCertificate, faLayerGroup, faBook, faTerminal, faServer } from '@fortawesome/free-solid-svg-icons';
+import { faChartLine, faShield, faCertificate, faLayerGroup, faBook, faTerminal, faServer, faFingerprint } from '@fortawesome/free-solid-svg-icons';
 import { ChevronDown, Menu, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import packageJson from '../../../package.json';
@@ -75,6 +75,16 @@ function RootComponent() {
                   <FontAwesomeIcon icon={faTerminal} className="h-4 w-4" />
                   SSH
                 </Link>
+                <Link
+                  to="/spiffe"
+                  className="flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium text-foreground/70 transition-colors hover:bg-accent/50 hover:text-foreground"
+                  activeProps={{
+                    className: 'flex items-center gap-2 rounded-md bg-primary/10 px-3 py-2 text-sm font-medium text-primary transition-colors hover:bg-primary/15'
+                  }}
+                >
+                  <FontAwesomeIcon icon={faFingerprint} className="h-4 w-4" />
+                  <span className="lg:hidden">Workloads</span><span className="hidden lg:inline">Workload Identity</span>
+                </Link>
                 <TopNavMenu label="Operations" icon={faServer} active={isOperationsActive}>
                   <NavMenuLink to="/integrations" icon={faServer} label="Integrations" />
                   <NavMenuLink to="/api-docs" icon={faBook} label="API documentation" />
@@ -103,6 +113,7 @@ function RootComponent() {
                 <MobileNavLink to="/certificates" icon={faCertificate} label="Certificates" onNavigate={() => setMobileNavOpen(false)} />
                 <MobileNavLink to="/certificates/bulk" icon={faLayerGroup} label="Bulk operations" onNavigate={() => setMobileNavOpen(false)} />
                 <MobileNavLink to="/ssh" search={sshSearch} icon={faTerminal} label="SSH certificate manager" onNavigate={() => setMobileNavOpen(false)} />
+                <MobileNavLink to="/spiffe" icon={faFingerprint} label="Workload Identity" onNavigate={() => setMobileNavOpen(false)} />
                 <MobileNavLink to="/integrations" icon={faServer} label="Integrations" onNavigate={() => setMobileNavOpen(false)} />
                 <MobileNavLink to="/api-docs" icon={faBook} label="API documentation" onNavigate={() => setMobileNavOpen(false)} />
               </div>
@@ -164,7 +175,7 @@ function NavMenuLink({ to, icon, label }: { to: '/cas' | '/certificates' | '/cer
   );
 }
 
-function MobileNavLink({ to, search, icon, label, onNavigate }: { to: '/' | '/cas' | '/certificates' | '/certificates/bulk' | '/ssh' | '/integrations' | '/api-docs'; search?: () => { zone?: string }; icon: typeof faShield; label: string; onNavigate: () => void }) {
+function MobileNavLink({ to, search, icon, label, onNavigate }: { to: '/' | '/cas' | '/certificates' | '/certificates/bulk' | '/ssh' | '/spiffe' | '/integrations' | '/api-docs'; search?: () => { zone?: string }; icon: typeof faShield; label: string; onNavigate: () => void }) {
   return (
     <Link
       to={to}

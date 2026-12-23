@@ -110,7 +110,7 @@ server,api.example.com,Acme Corp,US,api.example.com;192.168.1.10,825`;
                 disabled={casQuery.isLoading}
               >
                 <option value="">{casQuery.isLoading ? 'Loading CAs...' : 'Select a CA'}</option>
-                {casQuery.data?.filter(ca => ca.status === 'active').map((ca) => {
+                {casQuery.data?.filter(ca => ca.status === 'active' && ca.purpose === 'general').map((ca) => {
                   // Parse subject DN to extract Common Name
                   const cnMatch = ca.subject.match(/CN=([^,]+)/);
                   const commonName = cnMatch ? cnMatch[1] : ca.subject;

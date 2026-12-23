@@ -1,5 +1,8 @@
-import { createFileRoute, useNavigate } from '@tanstack/react-router';
+import { createFileRoute, Link, useNavigate } from '@tanstack/react-router';
 import { trpc } from '@/lib/trpc';
+import { HealthPill } from '@/components/spiffe/HealthPill';
+import { dateTime, distance } from '@/lib/spiffe';
+import { useCurrentTime } from '@/lib/use-current-time';
 import { AlertCircle, Lock, Server, Zap, Shield } from 'lucide-react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faShield, faShieldHalved, faCertificate, faFileContract, faServer, faUserShield, faClock } from '@fortawesome/free-solid-svg-icons';
@@ -211,6 +214,8 @@ function Dashboard() {
         </div>
       </div>
 
+      <WorkloadDomainsCard />
+
       {/* Expiring Soon Table */}
       <div className="rounded-lg border bg-card">
         <div className="p-6 border-b">
@@ -307,5 +312,26 @@ function Dashboard() {
         </div>
       </div>
     </div>
+  );
+}
+
+/** Shown only when a workload domain exists: the date when its identities stop. */
+export function WorkloadDomainsCard() {
+  const now = useCurrentTime();
+  const domains = (trpc.spiffe.list.useQuery().data ?? []).filter((d) => d.status !== 'archived');
+  if (domains.length === 0) return null;
+  return (
+    <section aria-label="Workload Identity" className="rounded-lg border bg-card p-4">
+      <h2 className="mb-2 text-sm font-semibold">Workload Identity</h2>
+      <ul className="divide-y text-sm">
+        {domains.map((d) => (
+          <li key={d.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2">
+            <Link to="/spiffe/domain" search={{ domain: d.name }} className="break-all font-medium text-primary hover:underline">{d.name}</Link>
+            <HealthPill health={d.health} />
+            {d.identitiesStopAt && <span className="text-xs text-muted-foreground">Identities stop if not renewed: {dateTime(d.identitiesStopAt)} ({distance(d.identitiesStopAt, now)})</span>}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

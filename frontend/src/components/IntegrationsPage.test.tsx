@@ -3,21 +3,30 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { IntegrationsPage } from './IntegrationsPage';
 
 const { register, invalidate } = vi.hoisted(() => ({ register: vi.fn(), invalidate: vi.fn() }));
+vi.mock('@tanstack/react-router', () => ({ Link: ({ children, search }: { children: React.ReactNode; search: { domain: string } }) => <a href={search.domain}>{children}</a> }));
 vi.mock('@/components/ui', () => ({
   useConfirm: () => vi.fn(), useToast: () => ({ error: vi.fn(), success: vi.fn() }),
 }));
 vi.mock('@/lib/trpc', () => ({ trpc: {
   useUtils: () => ({ integration: { list: { invalidate } } }),
   integration: {
-    list: { useQuery: () => ({ data: [{ id: 'scep', name: 'MDM gateway', kind: 'scep', status: 'active', certificatesCount: 12, caSubjectDn: 'CN=Devices', tokenPrefix: 'pkimg_prefix' }] }) },
+    list: { useQuery: () => ({ data: [{ id: 'scep', name: 'MDM gateway', kind: 'scep', status: 'active', certificatesCount: 12, caSubjectDn: 'CN=Devices', tokenPrefix: 'pkimg_prefix' }, { id: 'spire', name: 'SPIRE server of corp.example', kind: 'spire', status: 'active', certificatesCount: 0, caSubjectDn: 'CN=SPIFFE root,O=corp.example', tokenPrefix: 'pkimg_spire' }] }) },
     register: { useMutation: () => ({ mutate: register, isPending: false }) },
     revoke: { useMutation: () => ({ mutate: vi.fn() }) },
   },
-  ca: { list: { useQuery: () => ({ data: [{ id: 'ca', subject: 'CN=Devices', status: 'active' }] }) } },
+  ca: { list: { useQuery: () => ({ data: [{ id: 'ca', subject: 'CN=Devices', status: 'active', purpose: 'general' }, { id: 'root', subject: 'CN=SPIFFE root,O=corp.example', status: 'active', purpose: 'spiffe_root' }] }) } },
 } }));
 
 beforeEach(() => { vi.clearAllMocks(); });
 describe('IntegrationsPage', () => {
+  it('sends the user to the domain for a SPIRE token, and does not offer its CA', () => {
+    render(<IntegrationsPage />);
+    expect(screen.getByRole('link', { name: 'See the domain' })).toHaveAttribute('href', 'corp.example');
+    expect(screen.getAllByRole('button', { name: 'Revoke' })).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Add Integration' }));
+    expect(screen.queryByRole('option', { name: /SPIFFE root/ })).not.toBeInTheDocument();
+  });
+
   it('shows the integration type and generic certificate count', () => {
     render(<IntegrationsPage />);
     expect(screen.getByRole('heading', { name: 'Integrations' })).toBeInTheDocument();

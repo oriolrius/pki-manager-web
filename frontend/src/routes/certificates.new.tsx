@@ -163,7 +163,7 @@ function NewCertificate() {
               className="w-full px-3 py-2 border rounded-md bg-background"
             >
               <option value="">Select a CA</option>
-              {casQuery.data?.filter(ca => ca.status === 'active').map(ca => {
+              {casQuery.data?.filter(ca => ca.status === 'active' && ca.purpose === 'general').map(ca => {
                 const cnMatch = ca.subject.match(/CN=([^,]+)/);
                 const cn = cnMatch ? cnMatch[1] : ca.subject;
                 return (

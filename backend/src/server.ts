@@ -22,6 +22,8 @@ import { parseTrustProxy } from './lib/trust-proxy.js';
 import { parseCorsOrigins } from './lib/cors-origins.js';
 
 const server = Fastify({
+  // The web UI joins the names of all queries of a page in one tRPC path. The default (100) gives 414.
+  maxParamLength: 5000,
   // Behind a reverse proxy, req.ip (audit rows, rate limits) is the proxy's
   // address unless TRUST_PROXY lists it. See docs/operations/deployment.md.
   trustProxy: parseTrustProxy(process.env.TRUST_PROXY),

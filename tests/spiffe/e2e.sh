@@ -66,6 +66,8 @@ trpc() { curl -sS -X POST -H 'content-type: application/json' "$API/trpc/$1" --d
 show() { curl -sS -G "$API/trpc/spiffe.get" --data-urlencode "input={\"name\":\"$DOMAIN\"}" | jq .result.data; }
 check "nginx sends the SPIRE routes to the backend" bash -c "curl -sS --cacert '$W/tls/ca.crt' https://localhost:$TLS_PORT/api/v1/external/spire/v1/auth/token/lookup-self | grep -q 'the token is unknown'"
 
+check "the dashboard request of the web UI, with all its queries in one path, gets an answer" bash -c "curl -sS -o /dev/null -w '%{http_code}' '$API/trpc/spiffe.list,dashboard.stats,dashboard.expiringSoon,ssh.mon.metrics,ssh.host.list,ssh.user.listIdentities?batch=1&input=%7B%222%22%3A%7B%22limit%22%3A5%7D%7D' | grep -Eq '^20'"
+
 echo "== New domain, files, start"
 trpc spiffe.create "$(jq -n --arg n "$DOMAIN" --arg u "https://host.docker.internal:$TLS_PORT" --rawfile ca "$W/tls/ca.crt" '{name:$n,serverAddress:"spire.example.com",pkiUrl:$u,pkiTlsCaPem:$ca}')" > "$W/created.json"
 jq -e .result.data.token "$W/created.json" >/dev/null || { cat "$W/created.json"; exit 1; }
