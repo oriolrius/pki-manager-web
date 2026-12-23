@@ -4,7 +4,7 @@ import { db } from '../../db/client.js';
 import { certificateAuthorities, certificates, auditLog } from '../../db/schema.js';
 import { eq, and, gte, lte, like, or, sql, desc, asc } from 'drizzle-orm';
 import { createAuditLog } from '../../lib/audit.js';
-import { AUDIT_AREA_NAMES, AUDIT_STATUSES, listAuditLog, type AuditQuery } from '../../services/audit.service.js';
+import { AUDIT_AREA_NAMES, AUDIT_STATUSES, canReadAudit, listAuditLog, type AuditQuery } from '../../services/audit.service.js';
 import { createHash } from 'crypto';
 import { logger } from '../../lib/logger.js';
 
@@ -787,7 +787,7 @@ export async function utilityRoutes(fastify: FastifyInstance): Promise<void> {
   // GET /audit - Audit log entries
   fastify.get<{ Querystring: AuditQuery }>('/audit', {
     schema: {
-      description: 'Get audit log entries with filtering',
+      description: 'Get audit log entries with filtering. Admin only when OIDC is on.',
       tags: ['Audit'],
       querystring: {
         type: 'object',
@@ -883,10 +883,12 @@ export async function utilityRoutes(fastify: FastifyInstance): Promise<void> {
           },
         },
         400: errorResponseSchema,
+        403: errorResponseSchema,
         500: errorResponseSchema,
       },
     },
   }, async (request, reply) => {
+    if (!canReadAudit(request.user)) return sendError(reply, 403, 'FORBIDDEN', 'Admin role required');
     try {
       const { items, totalCount, limit, offset } = await listAuditLog(db, request.query, request.ip);
       return { items, totalCount, pagination: { limit, offset, hasMore: offset + items.length < totalCount } };
@@ -899,7 +901,7 @@ export async function utilityRoutes(fastify: FastifyInstance): Promise<void> {
   // POST /reports - Generate reports
   fastify.post<{ Body: ReportBody }>('/reports', {
     schema: {
-      description: 'Generate reports (certificate inventory, revocation, CA operations)',
+      description: 'Generate reports (certificate inventory, revocation, CA operations). The CA operations report comes from the audit log: admin only when OIDC is on.',
       tags: ['Audit'],
       body: {
         type: 'object',
@@ -945,12 +947,14 @@ export async function utilityRoutes(fastify: FastifyInstance): Promise<void> {
           },
         },
         400: errorResponseSchema,
+        403: errorResponseSchema,
         501: errorResponseSchema,
         500: errorResponseSchema,
       },
     },
   }, async (request, reply) => {
     const { reportType, format = 'csv', caId, startDate, endDate } = request.body;
+    if (reportType === 'ca_operations' && !canReadAudit(request.user)) return sendError(reply, 403, 'FORBIDDEN', 'Admin role required');
 
     // Check for PDF format - not yet implemented
     if (format === 'pdf') {

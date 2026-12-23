@@ -1,6 +1,7 @@
 import { TRPCError } from '@trpc/server';
 import { z } from 'zod';
-import { router, protectedProcedure, spiffeAdminProcedure, spiffeChangesAllowed } from '../init.js';
+import { router, adminProcedure, protectedProcedure, spiffeAdminProcedure, spiffeChangesAllowed } from '../init.js';
+import { canReadAudit } from '../../services/audit.service.js';
 import type { Context } from '../context.js';
 import { ACTIVITY_KINDS, getSpiffeService, SpiffeError, type SpiffeErrorCode } from '../../services/spiffe.service.js';
 
@@ -23,8 +24,12 @@ export const spiffeRouter = router({
   /** Whether this installation permits changes (OIDC, or ALLOW_UNAUTHENTICATED_SPIFFE=true). */
   policy: protectedProcedure.query(() => ({ changesAllowed: spiffeChangesAllowed() })),
   list: protectedProcedure.query(({ ctx }) => getSpiffeService().list(svc(ctx))),
-  get: protectedProcedure.input(z.object({ name })).query(({ ctx, input }) => run(() => getSpiffeService().get(svc(ctx), input.name))),
-  activity: protectedProcedure.input(z.object({ name, kind: z.enum(ACTIVITY_KINDS).optional(), failures: z.boolean().optional(), limit: z.number().int().min(1).max(200).default(20) }))
+  get: protectedProcedure.input(z.object({ name })).query(({ ctx, input }) => run(async () => {
+    const domain = await getSpiffeService().get(svc(ctx), input.name);
+    // The activity comes from the audit log.
+    return canReadAudit(ctx.user) ? domain : { ...domain, activity: [] };
+  })),
+  activity: adminProcedure.input(z.object({ name, kind: z.enum(ACTIVITY_KINDS).optional(), failures: z.boolean().optional(), limit: z.number().int().min(1).max(200).default(20) }))
     .query(({ ctx, input }) => run(() => getSpiffeService().activity(svc(ctx), input))),
   create: spiffeAdminProcedure
     .input(address.extend({ name, serverAddress: z.string().min(1).max(253) }))

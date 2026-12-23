@@ -1,14 +1,15 @@
 import type { SQL } from 'drizzle-orm';
-import { router, protectedProcedure } from '../init.js';
+import { TRPCError } from '@trpc/server';
+import { router, protectedProcedure, adminProcedure } from '../init.js';
 import { listAuditLogSchema, generateReportSchema } from '../schemas.js';
 import { auditLog, certificates } from '../../db/schema.js';
 import { eq, and, gte, lte, desc } from 'drizzle-orm';
 import { createAuditLog } from '../../lib/audit.js';
-import { listAuditLog } from '../../services/audit.service.js';
+import { canReadAudit, listAuditLog } from '../../services/audit.service.js';
 import { createHash } from 'crypto';
 
 export const auditRouter = router({
-  list: protectedProcedure
+  list: adminProcedure
     .input(listAuditLogSchema)
     .query(({ ctx, input }) => listAuditLog(ctx.db, input ?? {}, ctx.req.ip)),
 
@@ -16,6 +17,8 @@ export const auditRouter = router({
     .input(generateReportSchema)
     .mutation(async ({ ctx, input }) => {
       const { reportType, format, caId, startDate, endDate } = input;
+      // This report is made from the audit log.
+      if (reportType === 'ca_operations' && !canReadAudit(ctx.user)) throw new TRPCError({ code: 'FORBIDDEN', message: 'Admin role required' });
 
       // Build date filter conditions
       const dateConditions: SQL[] = [];

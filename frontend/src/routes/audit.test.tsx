@@ -109,6 +109,16 @@ describe('Audit log page', () => {
     } finally { vi.useRealTimers(); }
   });
 
+  it('tells a person without the admin role why there is no log', () => {
+    h.list.mockReturnValue({ isError: true, isLoading: false, error: { message: 'Admin role required', data: { code: 'FORBIDDEN' } } });
+    render(<Page />);
+    expect(screen.getByRole('alert')).toHaveTextContent('Only a person with the admin role can read the audit log.');
+    expect(screen.queryByRole('search')).toBeNull();
+    const { retry } = h.list.mock.calls[0][1] as { retry: (count: number, e: object) => boolean };
+    expect(retry(0, { data: { code: 'FORBIDDEN' } })).toBe(false);
+    expect(retry(0, {})).toBe(true);
+  });
+
   it('has no link to an object from a key store row', () => {
     show([row({ operation: 'kms.sign_certificate', entityType: 'certificate' })]);
     fireEvent.click(screen.getByRole('button', { name: 'Details' }));

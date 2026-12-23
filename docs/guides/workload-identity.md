@@ -155,7 +155,7 @@ the server accepts two methods for a host:
 | The same for all the domains, the certificates and SSH | **Operations**, **Audit log** |
 | Which hosts joined, which programs were registered, and which identities SPIRE gave | The log of the SPIRE server, not PKI Manager |
 
-There is no approval step: a valid token of an active domain is sufficient for a signature.
+The `admin` role is necessary for **Activity** and for the audit log. There is no approval step: a valid token of an active domain is sufficient for a signature.
 
 The configuration that PKI Manager makes turns on the audit log of the SPIRE server. This command
 shows it:

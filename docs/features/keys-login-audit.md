@@ -25,7 +25,7 @@ links:
   fleet tokens.
 - Read the audit log in the web UI (**Operations**, **Audit log**) or through the API. Each row has
   the time, the operation, the object, the result, the IP address and who did it: a person, an
-  integration or an SSH token. You can filter by area, result, name, object and date.
+  integration or an SSH token. You can filter by area, result, name, object and date. Only the `admin` role can read it.
 
 ## How it works
 
@@ -53,6 +53,5 @@ page shows "Not recorded".
   in the storage of OpenBao, encrypted by the OpenBao seal.
 - It does not remove old rows of the audit log, and it does not protect the rows against a person who
   can write to the database file.
-- Each person who can log in can read the audit log. It is not only for the `admin` role.
 - It runs as one instance with one SQLite database. There is no cluster mode.
 - It has no telemetry and no analytics.

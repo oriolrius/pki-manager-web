@@ -41,3 +41,10 @@ it('filters and shows more', () => {
   fireEvent.click(screen.getByRole('button', { name: 'Only failures' }));
   expect(last()).toEqual({ name: 'corp.example', kind: 'people', failures: true, limit: 20 });
 });
+
+it('tells a person without the admin role why there is no activity', () => {
+  h.activity.mockReturnValue({ isError: true, error: { message: 'Admin role required', data: { code: 'FORBIDDEN' } } });
+  render(<DomainActivity domain="corp.example" domainId="d1" />);
+  expect(screen.getByText(/can see the activity/)).toHaveTextContent('Only a person with the admin role can see the activity.');
+  expect(screen.queryByRole('button', { name: 'People' })).toBeNull();
+});

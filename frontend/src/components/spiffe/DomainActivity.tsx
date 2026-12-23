@@ -23,8 +23,10 @@ export function DomainActivity({ domain, domainId }: { domain: string; domainId:
   const [kind, setKind] = useState<Kind>();
   const [failures, setFailures] = useState(false);
   const [limit, setLimit] = useState(STEP);
-  const query = trpc.spiffe.activity.useQuery({ name: domain, kind, failures: failures || undefined, limit }, { placeholderData: (previous) => previous, refetchInterval: 15_000 });
+  const query = trpc.spiffe.activity.useQuery({ name: domain, kind, failures: failures || undefined, limit }, { placeholderData: (previous) => previous, refetchInterval: (q) => (q.state.error?.data?.code === 'FORBIDDEN' ? false : 15_000), retry: (count, e) => e.data?.code !== 'FORBIDDEN' && count < 3 });
   const chip = (on: boolean) => `rounded-md border px-2.5 py-1 text-xs font-medium ${on ? 'border-primary bg-primary/10 text-primary' : 'hover:bg-muted'}`;
+
+  if (query.error?.data?.code === 'FORBIDDEN') return <Card title="Activity"><p className="text-muted-foreground">Only a person with the <code>admin</code> role can see the activity.</p></Card>;
 
   return (
     <Card title="Activity" action={
