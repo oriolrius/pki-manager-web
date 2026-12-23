@@ -142,7 +142,7 @@ function AuditPage() {
 
       {query.data && (
         <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
-          <button type="button" className="underline" disabled={query.isFetching} onClick={() => (page > 1 || search.before ? set({}) : void query.refetch())}>Refresh</button>
+          <button type="button" className="underline" disabled={query.isFetching} onClick={() => (page > 1 || search.before || search.after ? set({}) : void query.refetch())}>Refresh</button>
           <div className="flex items-center gap-2">
             <span>{total} {total === 1 ? 'row' : 'rows'}. Page {page} of {pages}</span>
             <button type="button" aria-label="Previous page" className={PAGE_BUTTON} disabled={page <= 1 || query.isPlaceholderData} onClick={previous}><ChevronLeft className="h-4 w-4" /></button>
