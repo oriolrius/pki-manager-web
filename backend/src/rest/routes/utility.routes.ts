@@ -94,11 +94,12 @@ function extractCN(subjectDn: string): string {
 }
 
 // Helper to extract SAN from arrays
-function formatSAN(sanDns: string[] | null, sanIp: string[] | null, sanEmail: string[] | null): string {
+function formatSAN(sanDns: string[] | null, sanIp: string[] | null, sanEmail: string[] | null, sanUri: string[] | null): string {
   const sans: string[] = [];
   if (sanDns && sanDns.length > 0) sans.push(...sanDns.map(d => `DNS:${d}`));
   if (sanIp && sanIp.length > 0) sans.push(...sanIp.map(i => `IP:${i}`));
   if (sanEmail && sanEmail.length > 0) sans.push(...sanEmail.map(e => `Email:${e}`));
+  if (sanUri && sanUri.length > 0) sans.push(...sanUri.map(u => `URI:${u}`));
   return sans.length > 0 ? sans.join(', ') : '-';
 }
 
@@ -308,7 +309,8 @@ export async function utilityRoutes(fastify: FastifyInstance): Promise<void> {
             like(certificates.subjectDn, searchPattern),
             like(certificates.serialNumber, searchPattern),
             like(certificates.sanDns, searchPattern),
-            like(certificates.sanEmail, searchPattern)
+            like(certificates.sanEmail, searchPattern),
+            like(certificates.sanUri, searchPattern)
           )!
         )
         .limit(limit);
@@ -762,7 +764,8 @@ export async function utilityRoutes(fastify: FastifyInstance): Promise<void> {
           san: formatSAN(
             safeJsonParse<string[]>(cert.sanDns),
             safeJsonParse<string[]>(cert.sanIp),
-            safeJsonParse<string[]>(cert.sanEmail)
+            safeJsonParse<string[]>(cert.sanEmail),
+            safeJsonParse<string[]>(cert.sanUri)
           ),
           notAfter: cert.notAfter,
           sortKey: cert.notAfter.getTime(),

@@ -357,6 +357,7 @@ export const certificateDetailSchema = z.object({
   sanDns: z.array(z.string()).nullable(),
   sanIp: z.array(z.string()).nullable(),
   sanEmail: z.array(z.string()).nullable(),
+  sanUri: z.array(z.string()).nullable(),
 
   // Basic Constraints
   basicConstraints: z.object({

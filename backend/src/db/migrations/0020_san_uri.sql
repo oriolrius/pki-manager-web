@@ -1,0 +1,1 @@
+ALTER TABLE `certificates` ADD `san_uri` text;

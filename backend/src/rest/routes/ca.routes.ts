@@ -609,6 +609,7 @@ export async function caRoutes(fastify: FastifyInstance): Promise<void> {
                   sanDns: { type: 'array', items: { type: 'string' }, nullable: true },
                   sanIp: { type: 'array', items: { type: 'string' }, nullable: true },
                   sanEmail: { type: 'array', items: { type: 'string' }, nullable: true },
+                  sanUri: { type: 'array', items: { type: 'string' }, nullable: true },
                   createdAt: { type: 'string', format: 'date-time' },
                 },
               },
@@ -667,6 +668,7 @@ export async function caRoutes(fastify: FastifyInstance): Promise<void> {
         sanDns: cert.sanDns,
         sanIp: cert.sanIp,
         sanEmail: cert.sanEmail,
+        sanUri: cert.sanUri,
         createdAt: cert.createdAt instanceof Date ? cert.createdAt.toISOString() : cert.createdAt,
       }));
 

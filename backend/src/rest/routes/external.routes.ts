@@ -12,6 +12,8 @@ import { crlDistributionUrl } from '../../lib/crl-url.js';
 import { logger } from '../../lib/logger.js';
 import { isCertificateRevoked } from '../../crypto/crl.js';
 import { parseCertificate } from '../../crypto/x509.js';
+import { isSpiffeId, readCsrProfile } from '../../crypto/csr-profile.js';
+import { CSRProfileError } from '../../crypto/x509-builder.js';
 import { integrationAuthPreHandler } from '../middleware/integration-auth.js';
 import { randomUUID, createPublicKey, verify as cryptoVerify } from 'crypto';
 import { externalHealthResponse, externalBundleResponse, externalStatusResponse, externalSignResponse, externalRevokeResponse } from '../schemas/external-openapi-schemas.js';
@@ -87,9 +89,19 @@ export interface ParsedCsr {
   sanDns: string[];
   sanIp: string[];
   sanEmail: string[];
+  sanUri: string[];
+  /** SAN name types that have no column (for example otherName): recorded in the audit log. */
+  sanOther: string[];
+  /** The CSR text that was checked. Sign this text, not the text of the request. */
+  csrPem: string;
 }
 
-export class CSRProfileError extends Error {}
+/** subjectAltName, keyUsage, extendedKeyUsage, basicConstraints. */
+const ALLOWED_CSR_EXTENSIONS = new Set(['2.5.29.17', '2.5.29.15', '2.5.29.37', '2.5.29.19']);
+const CLIENT_AUTH = '1.3.6.1.5.5.7.3.2';
+/** A responder certificate of the CA can declare any certificate of the CA good or revoked. */
+const OCSP_SIGNING = '1.3.6.1.5.5.7.3.9';
+const DNS_NAME = /^[A-Za-z0-9*_.-]+$/;
 
 const OID_RSA = '1.2.840.113549.1.1.1';
 const OID_EC = '1.2.840.10045.2.1';
@@ -137,7 +149,8 @@ function readCsr(csrPem: string): forge.pki.CertificateSigningRequest {
 
 /** Exported for the property tests (external-csr.property.test.ts). */
 export function parseCsrPem(csrPem: string, kind: string): ParsedCsr {
-  const csr = readCsr(csrPem);
+  const profile = readCsrProfile(csrPem);
+  const csr = readCsr(profile.pem);
   const isEcdsa = (csr as { ecdsa?: boolean }).ecdsa === true;
   if (!isEcdsa) {
     if (!csr.publicKey || !('n' in csr.publicKey) || csr.publicKey.n.bitLength() < 2048 || csr.publicKey.n.bitLength() > 8192) {
@@ -147,57 +160,19 @@ export function parseCsrPem(csrPem: string, kind: string): ParsedCsr {
       throw new Error('CSR signature verification failed');
     }
   }
-  const fields = ['CN', 'O', 'OU', 'C', 'ST', 'L'] as const;
-  const parts: string[] = [];
-  let cn = '';
-  for (const f of fields) {
-    const attr = csr.subject.getField(f);
-    if (attr?.value) {
-      parts.push(`${f}=${attr.value}`);
-      if (f === 'CN') cn = String(attr.value);
-    }
+  // The policy uses the extensions that the certificate builder signs (all the extension request
+  // attributes of the CSR), never the view of a second parser.
+  if (profile.extensionOids.some((oid) => !ALLOWED_CSR_EXTENSIONS.has(oid))) throw new CSRProfileError('Unsupported CSR extension');
+  if (profile.caKeyUsage) throw new CSRProfileError('CA key usage is forbidden');
+  if (kind === 'scep' && (profile.extendedKeyUsage.length !== 1 || profile.extendedKeyUsage[0] !== CLIENT_AUTH)) {
+    throw new CSRProfileError('SCEP requires clientAuth-only EKU');
   }
-  const subjectDn = parts.join(',');
-
-  const sanDns: string[] = [];
-  const sanIp: string[] = [];
-  const sanEmail: string[] = [];
-
-  // node-forge: extensionRequest attribute holds requested extensions
-  const extReq = csr.getAttribute({ name: 'extensionRequest' }) as
-    | { extensions?: Array<{ id: string; value: string; name?: string; keyCertSign?: boolean; cRLSign?: boolean; cA?: boolean; pathLenConstraint?: number; altNames?: Array<{ type: number; value?: string; ip?: string }> }> }
-    | undefined;
-  const exts = extReq?.extensions ?? [];
-  let hasBasicConstraints = false;
-  let clientAuth = false;
-  const allowed = new Set(['2.5.29.17', '2.5.29.15', '2.5.29.37', '2.5.29.19']);
-  const seen = new Set<string>();
-  for (const ext of exts) {
-    if (!allowed.has(ext.id) || seen.has(ext.id)) throw new CSRProfileError('Unsupported or duplicate CSR extension');
-    seen.add(ext.id);
-    if (ext.id === '2.5.29.15' && (ext.keyCertSign || ext.cRLSign)) throw new CSRProfileError('CA key usage is forbidden');
-    if (ext.id === '2.5.29.37') {
-      const sequence = forge.asn1.fromDer(ext.value);
-      if (!Array.isArray(sequence.value) || sequence.value.length === 0) throw new Error('Invalid extended key usage');
-      const usages = sequence.value.map((node) => forge.asn1.derToOid(node.value as string));
-      clientAuth = usages.length === 1 && usages[0] === '1.3.6.1.5.5.7.3.2';
-      if (kind === 'scep' && !clientAuth) throw new CSRProfileError('SCEP requires clientAuth-only EKU');
-    }
-    if (ext.name === 'basicConstraints') {
-      if (ext.cA || ext.pathLenConstraint !== undefined) throw new CSRProfileError('External enrollment cannot request a CA certificate');
-      hasBasicConstraints = true;
-    }
-    if (ext.name === 'subjectAltName' && Array.isArray(ext.altNames)) {
-      for (const an of ext.altNames) {
-        // type 2=DNS, 7=IP, 1=email per RFC 5280
-        if (an.type === 2 && an.value) sanDns.push(an.value);
-        else if (an.type === 7 && an.ip) sanIp.push(an.ip);
-        else if (an.type === 1 && an.value) sanEmail.push(an.value);
-      }
-    }
-  }
-  if (kind === 'scep' && !clientAuth) throw new CSRProfileError('SCEP requires clientAuth-only EKU');
-  return { hasBasicConstraints, subjectDn, cn, sanDns, sanIp, sanEmail };
+  if (kind === 'scep' && !profile.plainRequest) throw new CSRProfileError('SCEP requires one PKCS#9 extension request');
+  if (profile.extendedKeyUsage.includes(OCSP_SIGNING)) throw new CSRProfileError('OCSP signing key usage is forbidden');
+  if ([profile.cn, ...profile.sanUri, ...profile.sanDns, ...profile.sanEmail].some(isSpiffeId)) throw new CSRProfileError('SPIFFE IDs are not permitted for this integration');
+  if (!profile.sanDns.every((name) => DNS_NAME.test(name))) throw new CSRProfileError('Invalid DNS name in subjectAltName');
+  const { subjectDn, cn, hasBasicConstraints, sanDns, sanIp, sanEmail, sanUri, sanOther, pem } = profile;
+  return { hasBasicConstraints, subjectDn, cn, sanDns, sanIp, sanEmail, sanUri, sanOther, csrPem: pem };
 }
 
 /**
@@ -381,7 +356,7 @@ export async function externalRoutes(fastify: FastifyInstance) {
     }
     // RFC 5280 4.1.2.6: an empty subject is valid when the SAN extension carries the identity
     // (cert-manager Ingress certificates have no CN). Require a CN or at least one SAN.
-    if (!parsed.cn && parsed.sanDns.length + parsed.sanIp.length + parsed.sanEmail.length === 0) {
+    if (!parsed.cn && parsed.sanDns.length + parsed.sanIp.length + parsed.sanEmail.length + parsed.sanUri.length + parsed.sanOther.length === 0) {
       return reply.code(400).send({
         error: { code: 'INVALID_CSR', message: 'CSR must include a subject CN or at least one SAN' },
       });
@@ -456,6 +431,7 @@ export async function externalRoutes(fastify: FastifyInstance) {
     const sanDns = parsed.sanDns;
     const sanIp = parsed.sanIp;
     const sanEmail = parsed.sanEmail;
+    const sanUri = parsed.sanUri;
 
     const certId = randomUUID();
     const kms = getKMSService();
@@ -473,7 +449,7 @@ export async function externalRoutes(fastify: FastifyInstance) {
       // public key; the CA private key stays in the KMS (issuer resolved from the CA's
       // KMS certificate). Cosmian copies the CSR's SAN/keyUsage/EKU; we only add CA:FALSE.
       const certInfo = await kms.signCertificate({
-        csr: body.csrPem,
+        csr: parsed.csrPem,
         issuerCertificateId: ca.kmsCertificateId,
         daysValid: durationDays,
         preserveCsrKey: true,
@@ -500,6 +476,7 @@ export async function externalRoutes(fastify: FastifyInstance) {
         sanDns: sanDns.length ? JSON.stringify(sanDns) : null,
         sanIp: sanIp.length ? JSON.stringify(sanIp) : null,
         sanEmail: sanEmail.length ? JSON.stringify(sanEmail) : null,
+        sanUri: sanUri.length ? JSON.stringify(sanUri) : null,
         sourceType: req.integration!.kind === 'kubernetes' ? 'k8s' : req.integration!.kind === 'scep' ? 'scep' : 'integration',
         integrationId: req.integration!.id,
         k8sClusterId: req.integration!.kind === 'kubernetes' ? req.integration!.id : null,
@@ -525,6 +502,8 @@ export async function externalRoutes(fastify: FastifyInstance) {
           k8sNamespace: body.k8sNamespace,
           k8sResource: body.k8sResource,
           certificateType,
+          sanUri: sanUri.length ? sanUri : undefined,
+          sanOther: parsed.sanOther.length ? parsed.sanOther : undefined,
         }),
         ipAddress: req.ip,
       });
