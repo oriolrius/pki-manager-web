@@ -122,6 +122,13 @@ describe('a SPIFFE CA signs only for its trust domain', () => {
     }
     expect((await caller.ca.list({} as never)).find((c) => c.id === rootId)?.purpose).toBe('spiffe_root');
   });
+  it2('the list of the CAs that can issue does not count the CAs of the domains', async () => {
+    const list = await caller.ca.list({ purpose: 'general', status: 'active', limit: 100 } as never);
+    expect(list.map((c) => c.id)).toContain(generalId);
+    expect(list.every((c) => c.purpose === 'general')).toBe(true);
+    const got = JSON.parse((await rest('GET', '/cas?purpose=spiffe_node')).text) as { items: { purpose: string }[] };
+    expect(new Set(got.items.map((c) => c.purpose))).toEqual(new Set(['spiffe_node']));
+  });
   it2('a general CA still signs', async () => {
     await expect(caller.certificate.issue({ ...issue, caId: generalId } as never)).resolves.toBeTruthy();
   });
@@ -268,6 +275,7 @@ describe('trust domain input', () => {
     expect(folderOf('corp.example')).toBe('spire-corp-example');
     const names = ['corp.example', 'corp-example', 'corp_example', 'corp..example', 'a-'.repeat(120) + 'a', 'a-'.repeat(120) + 'b', 'a'.repeat(255)].map(folderOf);
     expect(new Set(names).size).toBe(names.length);
+    expect(folderOf(`corp.example.${folderOf('corp-example').slice(-10)}`)).not.toBe(folderOf('corp-example'));
     for (const n of names) expect(n).toMatch(/^[a-z0-9-]{1,60}$/);
   });
   it('reads the ttl forms of Vault', () => {

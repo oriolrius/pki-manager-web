@@ -137,6 +137,12 @@ export function readCsrProfile(csrPem: string): CsrProfile {
 /** A SPIFFE ID is an identity of a trust domain: only the domain's own issuer may certify it. */
 export const isSpiffeId = (name: string): boolean => /^\s*spiffe:/i.test(name);
 
+/** The otherName values for a list of certificates: a row that cannot be read has none. */
+export function otherNamesOf(certificatePem: string | null): string[] | null {
+  if (!certificatePem) return null;
+  try { return specialNamesOf(certificatePem).sanOther; } catch { return null; }
+}
+
 /** URI and otherName values of a certificate, read from the certificate itself. */
 export function specialNamesOf(certificatePem: string): { sanUri: string[] | null; sanOther: string[] | null } {
   const san = parseCertificateDer(pemToDer(certificatePem, 'CERTIFICATE')).extensions.find((e) => e.oid === OID.subjectAltName);

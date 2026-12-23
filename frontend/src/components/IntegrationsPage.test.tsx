@@ -14,7 +14,7 @@ vi.mock('@/lib/trpc', () => ({ trpc: {
     register: { useMutation: () => ({ mutate: register, isPending: false }) },
     revoke: { useMutation: () => ({ mutate: vi.fn() }) },
   },
-  ca: { list: { useQuery: () => ({ data: [{ id: 'ca', subject: 'CN=Devices', status: 'active', purpose: 'general' }, { id: 'root', subject: 'CN=SPIFFE root,O=corp.example', status: 'active', purpose: 'spiffe_root' }] }) } },
+  ca: { list: { useQuery: (input: { purpose?: string }) => ({ data: [{ id: 'ca', subject: 'CN=Devices', purpose: 'general' }, { id: 'root', subject: 'CN=SPIFFE root,O=corp.example', purpose: 'spiffe_root' }].filter((ca) => !input.purpose || ca.purpose === input.purpose) }) } },
 } }));
 
 beforeEach(() => { vi.clearAllMocks(); });

@@ -32,7 +32,8 @@ export interface ServerKitInput {
 export function folderOf(domain: string): string {
   const slug = domain.replace(/[^a-z0-9]+/g, '-');
   if (domain.length <= 50 && /^[a-z0-9]+(?:\.[a-z0-9]+)*$/.test(domain)) return `spire-${slug}`;
-  return `spire-${slug.slice(0, 40)}-${createHash('sha256').update(domain).digest('hex').slice(0, 10)}`;
+  // Two dashes: a name of the first form, for example `corp.example.<hash>`, cannot give the same text.
+  return `spire--${slug.slice(0, 40)}-${createHash('sha256').update(domain).digest('hex').slice(0, 10)}`;
 }
 
 export const pem = (text: string): string => `${text.trim()}\n`;

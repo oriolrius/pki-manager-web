@@ -66,6 +66,7 @@ export const listCasSchema = z
   .object({
     status: certificateStatusSchema.optional(),
     algorithm: keyAlgorithmSchema.optional(),
+    purpose: z.enum(['general', 'spiffe_root', 'spiffe_node']).optional(),
     search: z.string().optional(),
     sortBy: z.enum(['name', 'issuedDate', 'expiryDate']).optional().default('issuedDate'),
     sortOrder: z.enum(['asc', 'desc']).optional().default('desc'),

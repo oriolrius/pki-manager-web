@@ -346,6 +346,9 @@ export async function buildCertificate(input: BuildCertificateInput): Promise<Bu
     if (seen.has(ext.oid)) throw new CertificateBuildError(`extension ${ext.oid} appears more than once`);
     seen.add(ext.oid);
   }
+  // RFC 5280 4.2.1.6: with an empty subject, the names in subjectAltName are the only identity, and it is critical.
+  const emptySubject = input.subjectName.equals(seq());
+  const extensions = input.extensions.map((e) => (emptySubject && e.oid === OID.subjectAltName ? { ...e, critical: true } : e));
   const tbs = seq(
     explicit(0, smallInteger(2)),
     unsignedInteger(input.serial),
@@ -354,7 +357,7 @@ export async function buildCertificate(input: BuildCertificateInput): Promise<Bu
     seq(time(input.notBefore), time(input.notAfter)),
     input.subjectName,
     input.spki,
-    ...(input.extensions.length > 0 ? [explicit(3, seq(...input.extensions.map(encodeExtension)))] : []),
+    ...(extensions.length > 0 ? [explicit(3, seq(...extensions.map(encodeExtension)))] : []),
   );
   const signature = await input.signer(tbs, alg.hash);
   if (alg.keyType === 'ec') assertEcdsaDerSignature(signature);

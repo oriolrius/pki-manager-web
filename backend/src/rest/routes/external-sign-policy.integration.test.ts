@@ -4,7 +4,11 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
+import { execFileSync } from 'node:child_process';
 import { randomUUID, X509Certificate } from 'node:crypto';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { and, eq } from 'drizzle-orm';
 import { db } from '../../db/client.js';
 import { auditLog, certificates } from '../../db/schema.js';
@@ -32,6 +36,8 @@ const ms = (...extensions: ReturnType<typeof san>[]) => ({ oid: MICROSOFT_EXTENS
 let live = false;
 let base = '';
 let app: FastifyInstance;
+let caller: ReturnType<typeof appRouter.createCaller>;
+let caPem = '';
 const tokens = {} as Record<IntegrationKind, string>;
 
 async function signOverHttp(csrPem: string, kind: IntegrationKind = 'kubernetes') {
@@ -47,10 +53,11 @@ async function signOverHttp(csrPem: string, kind: IntegrationKind = 'kubernetes'
 beforeAll(async () => {
   live = await isKmsAvailable();
   if (!live) return;
-  const caller = appRouter.createCaller(await createContext({ req: {} as FastifyRequest, res: {} as FastifyReply }));
+  caller = appRouter.createCaller(await createContext({ req: {} as FastifyRequest, res: {} as FastifyReply }));
   const ca = await caller.ca.create({
     subject: { commonName: `sign-policy-${Date.now()}`, organization: 'Example Corp', country: 'ES' }, keyAlgorithm: 'RSA-2048', validityYears: 2,
   } as never) as { id: string };
+  caPem = (await caller.ca.getById({ id: ca.id })).certificatePem;
   for (const kind of ['kubernetes', 'generic', 'scep'] as const) {
     tokens[kind] = (await getIntegrationService().register({ db } as never, { name: `policy-${kind}-${randomUUID()}`, caId: ca.id, kind })).token;
   }
@@ -134,6 +141,13 @@ describe('CSR policy over HTTP with the live key store', () => {
     if (!live) return;
     const res = await signOverHttp(rawCsr(subject(), [p9(san(otherName('1.3.6.1.4.1.311.20.2.3', 'only@corp.test')))]));
     expect(res.status, JSON.stringify(res.body.error)).toBe(200);
+    // The CSR has a SAN that is not critical. A strict client refuses that with an empty subject.
+    const dir = mkdtempSync(join(tmpdir(), 'pki-strict-'));
+    writeFileSync(join(dir, 'ca.pem'), caPem);
+    writeFileSync(join(dir, 'leaf.pem'), res.body.certificatePem!);
+    expect(execFileSync('openssl', ['verify', '-x509_strict', '-CAfile', join(dir, 'ca.pem'), join(dir, 'leaf.pem')]).toString()).toContain('OK');
+    const list = await caller.certificate.list({ limit: 100 });
+    expect(list.items.find((c) => c.id === res.body.id)).toMatchObject({ sanDns: null, sanOther: ['UPN:only@corp.test'] });
   });
 
   it('records the whole subject and the otherName values that it signs', async () => {

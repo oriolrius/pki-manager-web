@@ -9,7 +9,7 @@ export function IntegrationsPage() {
   const confirm = useConfirm();
   const toast = useToast();
   const integrationsQuery = trpc.integration.list.useQuery();
-  const casQuery = trpc.ca.list.useQuery({ limit: 100, offset: 0 });
+  const casQuery = trpc.ca.list.useQuery({ status: 'active', purpose: 'general', limit: 100, offset: 0 });
 
   const [showRegister, setShowRegister] = useState(false);
   const [name, setName] = useState('');
@@ -174,11 +174,7 @@ export function IntegrationsPage() {
                 className="w-full px-3 py-2 border rounded bg-background"
               >
                 <option value="">Select CA…</option>
-                {casQuery.data
-                  ?.filter((ca) => ca.status === 'active' && ca.purpose === 'general')
-                  .map((ca) => (
-                    <option key={ca.id} value={ca.id}>{ca.subject}</option>
-                  ))}
+                {casQuery.data?.map((ca) => <option key={ca.id} value={ca.id}>{ca.subject}</option>)}
               </select>
             </div>
             {registerMutation.error && (

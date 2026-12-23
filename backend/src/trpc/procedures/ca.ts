@@ -88,6 +88,7 @@ export const caRouter = router({
       { db: ctx.db, ipAddress: ctx.req.ip },
       {
         status: params.status,
+        purpose: params.purpose,
         search: params.search,
         sortBy: params.sortBy,
         sortOrder: params.sortOrder,
