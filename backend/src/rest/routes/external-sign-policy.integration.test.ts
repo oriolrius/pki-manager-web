@@ -123,6 +123,12 @@ describe('CSR policy over HTTP with the live key store', () => {
     expect((await signOverHttp(rawCsr('a', [p9(eku(CLIENT_AUTH), dns)]), 'scep')).status).toBe(200);
   });
 
+  it('signs a CSR whose only identity is an otherName', async () => {
+    if (!live) return;
+    const res = await signOverHttp(rawCsr(subject(), [p9(san(otherName('1.3.6.1.4.1.311.20.2.3', 'only@corp.test')))]));
+    expect(res.status, JSON.stringify(res.body.error)).toBe(200);
+  });
+
   it('records the whole subject and the otherName values that it signs', async () => {
     if (!live) return;
     const name = subject([CN, 'José, dev'], ['2.5.4.10', 'dev'], ['2.5.4.10', 'system:masters'], ['0.9.2342.19200300.100.1.1', 'root'], ['1.2.3.4', 'x']);
