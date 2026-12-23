@@ -5,7 +5,7 @@ import { certificates, certificateAuthorities, auditLog } from '../db/schema.js'
 import { getKMSService } from '../kms/service.js';
 import { formatDN } from '../crypto/dn.js';
 import { findForgeExtension, parseCertificate } from '../crypto/x509.js';
-import { specialNamesOf } from '../crypto/csr-profile.js';
+import { otherNamesOf, specialNamesOf } from '../crypto/csr-profile.js';
 import {
   isClientCertificateEmail,
   validateDomainName,
@@ -101,6 +101,7 @@ export interface CertificateListItem {
   sanIp: string[] | null;
   sanEmail: string[] | null;
   sanUri: string[] | null;
+  sanOther: string[] | null;
   renewedFromId: string | null;
   createdAt: Date;
   updatedAt: Date;
@@ -495,6 +496,7 @@ export class CertificateService {
         sanIp: cert.sanIp ? JSON.parse(cert.sanIp) : null,
         sanEmail: cert.sanEmail ? JSON.parse(cert.sanEmail) : null,
         sanUri: cert.sanUri ? JSON.parse(cert.sanUri) : null,
+        sanOther: otherNamesOf(cert.certificatePem),
       };
     });
 

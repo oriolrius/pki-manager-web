@@ -1,4 +1,4 @@
-import { specialNamesOf } from '../../crypto/csr-profile.js';
+import { otherNamesOf, specialNamesOf } from '../../crypto/csr-profile.js';
 import type { Readable } from 'node:stream';
 import { throwIfKeyStoreError } from '../key-store-errors.js';
 import { isKeyStoreUnavailable } from '../../keystore/errors.js';
@@ -77,6 +77,7 @@ export const certificateRouter = router({
             sanIp: z.array(z.string()).nullable(),
             sanEmail: z.array(z.string()).nullable(),
             sanUri: z.array(z.string()).nullable(),
+            sanOther: z.array(z.string()).nullable(),
             renewedFromId: z.string().nullable(),
             createdAt: z.date(),
             updatedAt: z.date(),
@@ -233,6 +234,7 @@ export const certificateRouter = router({
           sanIp: cert.sanIp ? JSON.parse(cert.sanIp) : null,
           sanEmail: cert.sanEmail ? JSON.parse(cert.sanEmail) : null,
           sanUri: cert.sanUri ? JSON.parse(cert.sanUri) : null,
+          sanOther: otherNamesOf(cert.certificatePem),
         };
       });
 
