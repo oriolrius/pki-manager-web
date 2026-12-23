@@ -16,7 +16,7 @@ const Page = Route.options.component as ComponentType;
 
 const row = (over: object = {}) => ({
   id: 'r1', timestamp: '2026-12-23T18:00:00.000Z', operation: 'ca.create', entityType: 'ca', entityId: 'ca-1', status: 'success',
-  details: { subject: 'CN=Test' }, ipAddress: '10.0.0.7', kmsOperationId: null, actorType: 'user', actorId: 'sub-1', actorName: 'alex', ...over,
+  details: { subject: 'CN=Test' }, ipAddress: '10.0.0.7', kmsOperationId: null, actorType: 'user', actorId: 'sub-1', actorName: 'alex', objectExists: true, ...over,
 });
 const show = (items: object[], totalCount = items.length, hasMore = totalCount > items.length) => {
   h.list.mockReturnValue({ data: { items, totalCount, hasMore }, refetch: h.refetch, isLoading: false, isError: false });
@@ -167,19 +167,12 @@ describe('Audit log page', () => {
     expect(next()).toEqual({ page: 2 });
   });
 
-  it.each(['certificate.delete', 'certificate.bulkDelete'])('has no link to an object that was deleted (%s)', (operation) => {
-    show([row({ operation, entityType: 'certificate' }), row({ id: 'r2', operation: 'ca.delete', status: 'failure' })]);
+  it('has no link to an object that is not there, also in its earlier rows', () => {
+    show([row({ operation: 'certificate.issue', entityType: 'certificate', objectExists: false }), row({ id: 'r2', operation: 'ca.delete', status: 'failure' })]);
     fireEvent.click(screen.getAllByRole('button', { name: 'Details' })[0]);
     expect(screen.queryByRole('link', { name: 'Open' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Details' }));
     expect(screen.getByRole('link', { name: 'Open' })).toBeInTheDocument();
-  });
-
-  it('has no link to an object from a key store row', () => {
-    show([row({ operation: 'kms.sign_certificate', entityType: 'certificate' })]);
-    fireEvent.click(screen.getByRole('button', { name: 'Details' }));
-    expect(screen.queryByRole('link', { name: 'Open' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Only this object' })).toBeInTheDocument();
   });
 
   it('does not refresh by itself, because each read is a row too', () => {
