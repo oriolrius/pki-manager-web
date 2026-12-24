@@ -83,6 +83,8 @@ RUN pnpm install --frozen-lockfile --filter frontend...
 
 # Backend source (type-only imports of the tRPC router; erased by Vite)
 COPY backend/src/ ./backend/src/
+# frontend/tsconfig.app.json has a project reference to it, and Vite reads the references
+COPY backend/tsconfig.json backend/tsconfig.router.json ./backend/
 
 # Copy frontend source files
 COPY frontend/src/ ./frontend/src/
@@ -183,7 +185,7 @@ CMD ["node", "backend/dist/server.js"]
 ################################################################################
 # Production Frontend Stage
 ################################################################################
-FROM nginx:alpine@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae AS frontend
+FROM nginx:alpine@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8 AS frontend
 
 # Patch base-image OS packages (libexpat, c-ares, ...) flagged by the image scan
 RUN apk upgrade --no-cache
