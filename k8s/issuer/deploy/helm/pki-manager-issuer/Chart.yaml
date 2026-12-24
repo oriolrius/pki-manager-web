@@ -2,8 +2,8 @@ apiVersion: v2
 name: pki-manager-issuer
 description: cert-manager external issuer for PKI Manager
 type: application
-version: 4.2.2
-appVersion: "4.2.2"
+version: 4.2.3
+appVersion: "4.2.3"
 kubeVersion: ">=1.30.0-0"
 home: https://github.com/oriolrius/pki-manager-web
 sources:

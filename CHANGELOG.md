@@ -1,3 +1,19 @@
+## v4.2.3 (2026-12-24)
+
+**Updates of the dependencies**
+
+This release has no new functions and no database migration.
+
+- **Images**: the backend uses Node.js 22.24.
+- **Kubernetes issuer**: Kubernetes 0.38 modules.
+- **Build**: new versions of the GitHub Actions that build, test and sign the project.
+
+To go back, use the `4.2.2` images with the same database.
+
+### Fix
+
+- **deps**: integrate the second set of dependency updates
+
 ## v4.2.2 (2026-12-24)
 
 **Updates of the dependencies**
