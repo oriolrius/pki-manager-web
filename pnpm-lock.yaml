@@ -12,10 +12,10 @@ overrides:
   cross-spawn@>=7.0.0 <7.1.1: ^7.1.1
   '@isaacs/brace-expansion': ^5.0.1
   dompurify: ^3.4.17
-  fast-uri: ^3.1.9
+  fast-uri@<3.1.9: ^3.1.9
   follow-redirects: ^1.16.2
   form-data: ^4.0.6
-  immutable: 3.8.4
+  immutable@<3.8.4: ^3.8.4
   js-yaml: ^4.3.2
   lodash: ^4.17.23
   parse5@>=7.0.0 <8.1.1: ^8.1.1
@@ -25,7 +25,7 @@ overrides:
   seroval: ^1.8.2
   shell-quote: ^1.11.0
   uuid: ^11.1.1
-  yaml: ^2.8.3
+  yaml@<2.8.3: ^2.8.3
   esbuild@<0.25.0: ^0.25.0
   glob@13: ^14.0.2
   minimatch@>=7 <11.0.10: ^11.0.10
@@ -161,7 +161,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@types/node@22.20.8)(jsdom@27.2.0)(vite@8.4.4(@types/node@22.20.8)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.0))
+        version: 4.1.12(@types/node@22.20.8)(jsdom@27.2.0)(vite@8.4.4(@types/node@22.20.8)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
 
   frontend:
     dependencies:
@@ -225,7 +225,7 @@ importers:
         version: 1.167.5(@tanstack/react-router@1.171.0(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@tanstack/router-core@1.172.0)(csstype@3.2.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@tanstack/router-vite-plugin':
         specifier: ^1.167.51
-        version: 1.167.51(@tanstack/react-router@1.171.0(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(rolldown@1.5.1)(rollup@4.68.8)(vite@8.4.4(@types/node@22.20.8)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.0))
+        version: 1.167.51(@tanstack/react-router@1.171.0(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(rolldown@1.5.1)(rollup@4.68.8)(vite@8.4.4(@types/node@22.20.8)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
       '@testing-library/dom':
         specifier: ^10.4.2
         version: 10.4.2
@@ -249,7 +249,7 @@ importers:
         version: 5.18.0
       '@vitejs/plugin-react':
         specifier: ^6.3.1
-        version: 6.3.1(vite@8.4.4(@types/node@22.20.8)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.0))
+        version: 6.3.1(vite@8.4.4(@types/node@22.20.8)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
       autoprefixer:
         specifier: ^10.7.1
         version: 10.7.1(postcss@8.5.35)
@@ -282,10 +282,10 @@ importers:
         version: 8.76.0(eslint@9.38.0(jiti@2.7.0))(typescript@5.9.3)
       vite:
         specifier: ^8.4.4
-        version: 8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.0)
+        version: 8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1)
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@types/node@22.20.8)(jsdom@27.2.0)(vite@8.4.4(@types/node@22.20.8)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.0))
+        version: 4.1.12(@types/node@22.20.8)(jsdom@27.2.0)(vite@8.4.4(@types/node@22.20.8)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
 
 packages:
 
@@ -2711,6 +2711,9 @@ packages:
   fast-uri@3.1.9:
     resolution: {integrity: sha512-hS/0Wt3Ya043oKXs0sIxrMpKQITXhMLIrVAKKXi4gozGC9v7YRWVnXIZzjNPTO02M9BdxLCWqK1yRXgNziVyJQ==}
 
+  fast-uri@4.2.4:
+    resolution: {integrity: sha512-ARrctoImibWG27hlPe0Gc93d6HwZBYipqd9QhnXyYzS101vKmqx2J/1R8kzhnnYTph0umtJqu9rqIuYtVDaAOg==}
+
   fastify-plugin@5.1.0:
     resolution: {integrity: sha512-FAIDA8eovSt5qcDgcBvDuX/v0Cjz0ohGhENZ/wpc3y+oZCY2afZ9Baqql3g/lC+OHRnciQol4ww7tuthOb9idw==}
 
@@ -2918,9 +2921,8 @@ packages:
   immediate@3.0.6:
     resolution: {integrity: sha512-XXOFtyqDjNDAQxVfYxuF7g9Il/IbWmmlQg2MYKOH8ExIT1qg6xc4zyS3HaEEATgs1btfzxq15ciUiY7gjSXRGQ==}
 
-  immutable@3.8.4:
-    resolution: {integrity: sha512-ZQv17KolYrYmsDoDB8N67zhIKsNi9mGYlk96y/yuxyAqJB2hLzSGSM7k/sB0/ZvO4kx27U9+fBeD/XlLGh/uXQ==}
-    engines: {node: '>=0.10.0'}
+  immutable@5.2.1:
+    resolution: {integrity: sha512-CgXNM1BhKqpMjFHTyqQSk09OWqzHNJ/U4BdeBgXoBdR2DdgBdOSv131cO1/YMgzopqnka3B/i949UaMLEKUxOA==}
 
   import-fresh@3.3.1:
     resolution: {integrity: sha512-TR3KfrTZTYLPB6jUjfx6MF9WcWrHL9su5TObK4ZkYgBdWKPOFoSoQIdEuTuR82pmtxH2spWG9h6etwfr1pLBqQ==}
@@ -3495,12 +3497,12 @@ packages:
   react-immutable-proptypes@2.2.0:
     resolution: {integrity: sha512-Vf4gBsePlwdGvSZoLSBfd4HAP93HDauMY4fDjXhreg/vg6F3Fj/MXDNyTbltPC/xZKmZc+cjLu3598DdYK6sgQ==}
     peerDependencies:
-      immutable: 3.8.4
+      immutable: ^3.8.4
 
   react-immutable-pure-component@2.2.2:
     resolution: {integrity: sha512-vkgoMJUDqHZfXXnjVlG3keCxSO/U6WeDQ5/Sl0GK2cH8TOxEzQ5jXqDXHEL/jqk6fsNxV05oH5kD7VNMUE2k+A==}
     peerDependencies:
-      immutable: 3.8.4
+      immutable: ^3.8.4
       react: '>= 16.6'
       react-dom: '>= 16.6'
 
@@ -4229,6 +4231,11 @@ packages:
 
   yaml@2.9.0:
     resolution: {integrity: sha512-2AvhNX3mb8zd6Zy7INTtSpl1F15HW6Wnqj0srWlkKLcpYl/gMIMJiyuGq2KeI2YFxUPjdlB+3Lc10seMLtL4cA==}
+    engines: {node: '>= 14.6'}
+    hasBin: true
+
+  yaml@2.9.1:
+    resolution: {integrity: sha512-3NxN8+78OdzbT7C/WjGsyfPAtJaN3FNDsWxv7Y7mcDsT/oOmgW8BpyQQFFBnvZE3j9Y2Sdz1ULFLezL7Eb2yFw==}
     engines: {node: '>= 14.6'}
     hasBin: true
 
@@ -5833,7 +5840,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@tanstack/router-plugin@1.170.1(@tanstack/react-router@1.171.0(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(rolldown@1.5.1)(rollup@4.68.8)(vite@8.4.4(@types/node@22.20.8)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.0))':
+  '@tanstack/router-plugin@1.170.1(@tanstack/react-router@1.171.0(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(rolldown@1.5.1)(rollup@4.68.8)(vite@8.4.4(@types/node@22.20.8)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))':
     dependencies:
       '@babel/core': 7.29.13
       '@babel/template': 7.29.7
@@ -5842,11 +5849,11 @@ snapshots:
       '@tanstack/router-generator': 1.169.1
       '@tanstack/router-utils': 1.163.0
       chokidar: 5.0.0
-      unplugin: 3.7.0(rolldown@1.5.1)(rollup@4.68.8)(vite@8.4.4(@types/node@22.20.8)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.0))
+      unplugin: 3.7.0(rolldown@1.5.1)(rollup@4.68.8)(vite@8.4.4(@types/node@22.20.8)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
       zod: 4.6.7
     optionalDependencies:
       '@tanstack/react-router': 1.171.0(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      vite: 8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.0)
+      vite: 8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1)
     transitivePeerDependencies:
       - '@farmfe/core'
       - '@rspack/core'
@@ -5870,9 +5877,9 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@tanstack/router-vite-plugin@1.167.51(@tanstack/react-router@1.171.0(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(rolldown@1.5.1)(rollup@4.68.8)(vite@8.4.4(@types/node@22.20.8)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.0))':
+  '@tanstack/router-vite-plugin@1.167.51(@tanstack/react-router@1.171.0(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(rolldown@1.5.1)(rollup@4.68.8)(vite@8.4.4(@types/node@22.20.8)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))':
     dependencies:
-      '@tanstack/router-plugin': 1.170.1(@tanstack/react-router@1.171.0(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(rolldown@1.5.1)(rollup@4.68.8)(vite@8.4.4(@types/node@22.20.8)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.0))
+      '@tanstack/router-plugin': 1.170.1(@tanstack/react-router@1.171.0(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(rolldown@1.5.1)(rollup@4.68.8)(vite@8.4.4(@types/node@22.20.8)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
     transitivePeerDependencies:
       - '@farmfe/core'
       - '@rsbuild/core'
@@ -6115,10 +6122,10 @@ snapshots:
       '@typescript-eslint/types': 8.76.0
       eslint-visitor-keys: 5.0.1
 
-  '@vitejs/plugin-react@6.3.1(vite@8.4.4(@types/node@22.20.8)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.0))':
+  '@vitejs/plugin-react@6.3.1(vite@8.4.4(@types/node@22.20.8)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))':
     dependencies:
       '@rolldown/pluginutils': 1.1.1
-      vite: 8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.0)
+      vite: 8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1)
 
   '@vitest/expect@4.1.12':
     dependencies:
@@ -6129,13 +6136,13 @@ snapshots:
       chai: 6.3.0
       tinyrainbow: 3.2.0
 
-  '@vitest/mocker@4.1.12(vite@8.4.4(@types/node@22.20.8)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.0))':
+  '@vitest/mocker@4.1.12(vite@8.4.4(@types/node@22.20.8)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))':
     dependencies:
       '@vitest/spy': 4.1.12
       estree-walker: 3.0.3
       magic-string: 0.30.21
     optionalDependencies:
-      vite: 8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.0)
+      vite: 8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1)
 
   '@vitest/pretty-format@4.1.12':
     dependencies:
@@ -6751,7 +6758,7 @@ snapshots:
       '@fastify/merge-json-schemas': 0.2.1
       ajv: 8.20.0
       ajv-formats: 3.0.1(ajv@8.20.0)
-      fast-uri: 3.1.9
+      fast-uri: 4.2.4
       json-schema-ref-resolver: 3.0.0
       rfdc: 1.4.1
 
@@ -6764,6 +6771,8 @@ snapshots:
   fast-safe-stringify@2.1.1: {}
 
   fast-uri@3.1.9: {}
+
+  fast-uri@4.2.4: {}
 
   fastify-plugin@5.1.0: {}
 
@@ -7001,7 +7010,7 @@ snapshots:
 
   immediate@3.0.6: {}
 
-  immutable@3.8.4: {}
+  immutable@5.2.1: {}
 
   import-fresh@3.3.1:
     dependencies:
@@ -7326,7 +7335,7 @@ snapshots:
 
   openapi3-ts@4.6.2:
     dependencies:
-      yaml: 2.9.0
+      yaml: 2.9.1
 
   optionator@0.9.4:
     dependencies:
@@ -7517,14 +7526,14 @@ snapshots:
       react: 19.3.1
       scheduler: 0.28.0
 
-  react-immutable-proptypes@2.2.0(immutable@3.8.4):
+  react-immutable-proptypes@2.2.0(immutable@5.2.1):
     dependencies:
-      immutable: 3.8.4
+      immutable: 5.2.1
       invariant: 2.2.4
 
-  react-immutable-pure-component@2.2.2(immutable@3.8.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
+  react-immutable-pure-component@2.2.2(immutable@5.2.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
     dependencies:
-      immutable: 3.8.4
+      immutable: 5.2.1
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
 
@@ -7914,7 +7923,7 @@ snapshots:
       deep-extend: 0.6.0
       dompurify: 3.5.0
       ieee754: 1.2.1
-      immutable: 3.8.4
+      immutable: 5.2.1
       js-file-download: 0.4.12
       js-yaml: 4.3.2
       lodash: 4.18.1
@@ -7925,8 +7934,8 @@ snapshots:
       react-copy-to-clipboard: 5.1.1(react@19.3.1)
       react-debounce-input: 3.3.0(react@19.3.1)
       react-dom: 19.3.1(react@19.3.1)
-      react-immutable-proptypes: 2.2.0(immutable@3.8.4)
-      react-immutable-pure-component: 2.2.2(immutable@3.8.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      react-immutable-proptypes: 2.2.0(immutable@5.2.1)
+      react-immutable-pure-component: 2.2.2(immutable@5.2.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react-inspector: 6.0.2(react@19.3.1)
       react-redux: 9.3.1(@types/react@19.3.4)(react@19.3.1)(redux@5.0.1)
       react-syntax-highlighter: 16.1.0(react@19.3.1)
@@ -8114,7 +8123,7 @@ snapshots:
 
   unpipe@1.0.0: {}
 
-  unplugin@3.7.0(rolldown@1.5.1)(rollup@4.68.8)(vite@8.4.4(@types/node@22.20.8)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.0)):
+  unplugin@3.7.0(rolldown@1.5.1)(rollup@4.68.8)(vite@8.4.4(@types/node@22.20.8)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1)):
     dependencies:
       '@jridgewell/remapping': 2.3.5
       '@rolldown/pluginutils': 1.1.1
@@ -8123,7 +8132,7 @@ snapshots:
     optionalDependencies:
       rolldown: 1.5.1
       rollup: 4.68.8
-      vite: 8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.0)
+      vite: 8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1)
 
   unraw@3.0.0: {}
 
@@ -8163,7 +8172,7 @@ snapshots:
 
   util-deprecate@1.0.2: {}
 
-  vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.0):
+  vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1):
     dependencies:
       lightningcss: 1.33.0
       picomatch: 4.0.7
@@ -8177,12 +8186,12 @@ snapshots:
       jiti: 2.7.0
       napi-windows-process-start-time: 0.1.0
       tsx: 4.23.16
-      yaml: 2.9.0
+      yaml: 2.9.1
 
-  vitest@4.1.12(@types/node@22.20.8)(jsdom@27.2.0)(vite@8.4.4(@types/node@22.20.8)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.0)):
+  vitest@4.1.12(@types/node@22.20.8)(jsdom@27.2.0)(vite@8.4.4(@types/node@22.20.8)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1)):
     dependencies:
       '@vitest/expect': 4.1.12
-      '@vitest/mocker': 4.1.12(vite@8.4.4(@types/node@22.20.8)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.0))
+      '@vitest/mocker': 4.1.12(vite@8.4.4(@types/node@22.20.8)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
       '@vitest/pretty-format': 4.1.12
       '@vitest/runner': 4.1.12
       '@vitest/snapshot': 4.1.12
@@ -8199,7 +8208,7 @@ snapshots:
       tinyexec: 1.4.0
       tinyglobby: 0.2.15
       tinyrainbow: 3.2.0
-      vite: 8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.0)
+      vite: 8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1)
       why-is-node-running: 2.3.0
     optionalDependencies:
       '@types/node': 22.20.8
@@ -8272,6 +8281,8 @@ snapshots:
   yallist@3.1.1: {}
 
   yaml@2.9.0: {}
+
+  yaml@2.9.1: {}
 
   yocto-queue@0.1.0: {}
 

@@ -480,6 +480,17 @@ test.describe('Production E2E - Admin Role Tests', () => {
     await expect(page.getByRole('heading', { name: 'Audit log' })).toBeVisible({ timeout: 15000 });
     await expect(page.getByRole('button', { name: 'Refresh' })).toBeVisible({ timeout: 15000 });
   });
+
+  // The unit test of this page mocks Swagger UI, so only a browser finds a Swagger UI that cannot start.
+  test('Admin can read the API documentation', async ({ page }) => {
+    await loginAsAdmin(page);
+    await page.goto(`${FRONTEND_URL}/api-docs`);
+    const operation = page.locator('.swagger-ui .opblock').first();
+    await expect(operation).toBeVisible({ timeout: 30000 });
+    await expect(page.getByText('Unable to render this definition')).toHaveCount(0);
+    await operation.locator('.opblock-summary').click();
+    await expect(operation.locator('.opblock-body')).toBeVisible();
+  });
 });
 
 // ============================================================================
