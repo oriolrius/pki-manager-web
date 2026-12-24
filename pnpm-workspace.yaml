@@ -1,3 +1,6 @@
 packages:
   - 'frontend'
   - 'backend'
+
+# Stop the installation when Node.js is older than "engines" in package.json permits.
+engineStrict: true

@@ -1,6 +1,6 @@
 # Backend — `@pki-manager/backend`
 
-Fastify 5 (ESM, Node ≥22) server exposing **two parallel APIs** over one shared service
+Fastify 5 (ESM, Node ≥22.14) server exposing **two parallel APIs** over one shared service
 layer. The backend builds X.509 certificates and CRLs and signs them with **OpenBao Transit**.
 SQLite holds metadata and public certificates (Drizzle + better-sqlite3). See the root `AGENTS.md` for repo-wide rules.
 

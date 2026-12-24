@@ -5,7 +5,7 @@ run `just` to list the recipes.
 
 ## Prerequisites
 
-- Node.js 22 (LTS) and pnpm >= 9. The file `.nvmrc` at the repository root holds the Node.js
+- Node.js 22 (LTS), version 22.14 or later, and pnpm >= 9. An older Node.js cannot load the SQLite package. The file `.nvmrc` at the repository root holds the Node.js
   major version (`nvm use`, `fnm use`). CI reads the same file, and `docker/Dockerfile` uses
   `node:22-alpine`. The website in `site/` pins its own exact version in `site/.nvmrc`.
 - Docker with Compose v2 for OpenBao and Keycloak, and OpenSSL for the dev TLS certificates
