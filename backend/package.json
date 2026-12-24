@@ -27,7 +27,7 @@
     "@fastify/swagger": "^9.8.0",
     "@fastify/swagger-ui": "^6.1.5",
     "@trpc/server": "^11.8.0",
-    "better-sqlite3": "^9.6.0",
+    "better-sqlite3": "^13.2.0",
     "drizzle-orm": "^0.45.2",
     "fastify": "^5.12.8",
     "jose": "^6.1.3",
