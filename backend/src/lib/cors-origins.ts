@@ -1,4 +1,17 @@
 /**
+ * The options of @fastify/cors for a FRONTEND_URL value. The methods are explicit: the
+ * default of @fastify/cors 11 is only GET, HEAD and POST, and the REST API also has PUT,
+ * PATCH and DELETE routes.
+ */
+export function corsOptions(frontendUrl: string | undefined) {
+  return {
+    origin: parseCorsOrigins(frontendUrl),
+    credentials: true,
+    methods: ['GET', 'HEAD', 'PUT', 'PATCH', 'POST', 'DELETE'],
+  };
+}
+
+/**
  * Parses FRONTEND_URL into the `origin` option of @fastify/cors: the browser
  * origins that may call the API from another origin (the web UI when it is not
  * served on the API's own origin).

@@ -20,7 +20,7 @@ import { checkOpenBaoKeyStores } from './openbao/startup.js';
 import { initializeOIDC } from './lib/oidc.js';
 import { installAuditActorContext } from './lib/audit-actor.js';
 import { parseTrustProxy } from './lib/trust-proxy.js';
-import { parseCorsOrigins } from './lib/cors-origins.js';
+import { corsOptions } from './lib/cors-origins.js';
 
 const server = Fastify({
   // The web UI joins the names of all queries of a page in one tRPC path. The default (100) gives 414.
@@ -44,10 +44,7 @@ installAuditActorContext(server);
 
 // CORS: FRONTEND_URL lists the browser origins allowed to call the API from
 // another origin; unset allows every origin. See docs/operations/deployment.md.
-await server.register(cors, {
-  origin: parseCorsOrigins(process.env.FRONTEND_URL),
-  credentials: true,
-});
+await server.register(cors, corsOptions(process.env.FRONTEND_URL));
 
 await registerRequestLimits(server);
 
