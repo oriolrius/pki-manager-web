@@ -3,7 +3,7 @@
 ################################################################################
 # Base Stage - Common dependencies for pnpm-based builds
 ################################################################################
-FROM node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a AS base
+FROM node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 AS base
 
 # Install specific pnpm version for reproducibility (patched: see security scan)
 RUN corepack enable && corepack prepare pnpm@10.34.5 --activate
@@ -104,7 +104,7 @@ RUN pnpm run build:docker
 ################################################################################
 # Production Backend Stage
 ################################################################################
-FROM node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a AS backend
+FROM node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 AS backend
 
 # Patch base-image OS packages (libexpat, c-ares, ...) flagged by the image scan, then
 # install dumb-init for signal handling, the openssl CLI (only PKCS#12 bundles with a private
