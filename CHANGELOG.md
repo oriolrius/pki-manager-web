@@ -1,3 +1,56 @@
+## v4.2.0 (2026-12-24)
+
+**Workload identity with SPIFFE and SPIRE, and an audit log page**
+
+PKI Manager can now be the certificate authority of a SPIRE server. SPIRE gives your programs short-lived identities, so that they do not need a password. PKI Manager keeps the root key of each domain in OpenBao and signs the intermediate CA of the SPIRE server, valid for 7 days. Workload identity does nothing until you create a domain. Read the [guide](https://pki-manager.oriolrius.cat/guides/workload-identity/).
+
+- **Start the server**: PKI Manager gives one command to start it with Docker Compose. You can view the script first, or download the same files.
+- **Demo**: a FastAPI app reads PostgreSQL with no password, and four other clients are refused. One command starts it and one removes it.
+- **Activity**: each domain shows who did what, the signatures, the renewals and the refused requests.
+- **Audit log**: the web UI has a page for the audit log of the whole product (**Operations**, **Audit log**), with filters.
+
+**Before you upgrade**
+
+- Only the `admin` role can read the audit log, in the web UI and through the API. A script that reads it with a different role now gets an error.
+- Migrations `0021` and `0022` run at the start of the backend. They add three tables and one column to an existing table. Make a copy of the database first.
+- Upgrade the backend and frontend images together.
+- If login is off, changes to workload domains are refused unless you set `ALLOW_UNAUTHENTICATED_SPIFFE=true`.
+
+**Limits**
+
+- PKI Manager does not install SPIRE agents and does not manage hosts or programs. The files are for Docker Compose, not for Kubernetes.
+- The install command with `sudo`, a server on a second machine, and a renewal at its real time (3.5 days) are not tested. The tests make SPIRE renew with a new data volume.
+
+### Feat
+
+- **audit**: only the admin role can read the audit log
+- **audit**: audit log page with filters, and one service for tRPC and REST
+- **spiffe**: explain SPIFFE, SPIRE and what changes for the user
+- **spiffe**: start the identity server with one command, and a demo page
+- **spiffe**: install codes, the install script and the demo of an app with no password
+- **spiffe**: workload identity pages, from a new domain to the first signature
+- **spiffe**: sign the intermediate CA of a SPIRE server below a domain root
+
+### Fix
+
+- **spiffe**: search the PEM blocks in linear time
+- **audit**: link only to an object that is still there
+- **audit**: Refresh gives the newest rows for each cursor
+- **audit**: no link to a certificate from a bulk delete
+- **audit**: keep the rows between page 2 and page 1
+- **integrations**: revoke a token one time only
+- **spiffe**: check port 8081 on all the addresses of the machine
+- **spiffe**: check the domain, count the tokens and save a token in one transaction
+- **spiffe**: permit one demo, protect the install code, and show a cancelled command
+- **spiffe**: give each domain its own folder, and list the general CAs apart
+- **audit**: start each page next to a row, so that no row is lost
+- **spiffe**: keep the tokens of a domain inside the domain, and check its address
+- **audit**: refuse a day that does not exist, and leave a page after the last one
+- **audit**: keep the pages stable, and keep the area in Only this object
+- **spiffe**: one folder and Compose project for each domain, and 7 days at most
+- **audit**: record the actor of every action, and correct the filters of the page
+- **openbao**: wait until OpenBao accepts writes before the bootstrap configures it
+
 ## v4.1.1 (2026-12-23)
 
 **Security fix of the external sign API**
