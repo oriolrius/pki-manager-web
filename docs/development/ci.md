@@ -158,7 +158,9 @@ of the Dockerfiles (tag and digest) and `ansible/tests/e2e/requirements.txt`.
 - Update the Keycloak Compose image and the OpenBao fork pin in `openbao/image.env` by hand.
   Run the backend integration tests and the RBAC stack with each new version.
 - The application image and the Node.js types follow Node.js 22. The issuer builder follows Go
-  1.26. Dependabot still proposes patch and digest updates on these runtime lines.
+  1.27. Dependabot still proposes patch and digest updates on these runtime lines.
+- `zod-openapi` stays at version 5: `trpc-to-openapi` asks for it. The workflows pin cosign 2, because
+  cosign 3 does not make the `.sig` and `.pem` files of the KRL client.
 - Upgrade the ESLint 10 preset together with the ESLint engine and its TypeScript plugins.
 
 Handle a Dependabot pull request like any other:
