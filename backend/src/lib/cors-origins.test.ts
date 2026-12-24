@@ -1,7 +1,7 @@
 import Fastify from 'fastify';
 import cors from '@fastify/cors';
 import { describe, expect, it } from 'vitest';
-import { parseCorsOrigins } from './cors-origins.js';
+import { corsOptions, parseCorsOrigins } from './cors-origins.js';
 
 describe('parseCorsOrigins', () => {
   it('allows every origin when FRONTEND_URL is unset or empty', () => {
@@ -25,7 +25,7 @@ describe('parseCorsOrigins', () => {
 describe('CORS headers with a parsed FRONTEND_URL', () => {
   async function corsFor(frontendUrl: string | undefined, origin: string, preflight = false) {
     const app = Fastify();
-    await app.register(cors, { origin: parseCorsOrigins(frontendUrl), credentials: true });
+    await app.register(cors, corsOptions(frontendUrl));
     app.get('/trpc/health', async () => ({ ok: true }));
     const res = await app.inject({
       method: preflight ? 'OPTIONS' : 'GET',
@@ -48,5 +48,18 @@ describe('CORS headers with a parsed FRONTEND_URL', () => {
   it('gives no CORS header to an origin that is not listed', async () => {
     expect(await corsFor('https://pki.example.com', 'https://evil.example')).toBeUndefined();
     expect(await corsFor('https://pki.example.com', 'https://evil.example', true)).toBeUndefined();
+  });
+  it('permits every method that the REST API uses', async () => {
+    const app = Fastify();
+    await app.register(cors, corsOptions('https://pki.example.com'));
+    const res = await app.inject({
+      method: 'OPTIONS',
+      url: '/api/v1/cas/1',
+      headers: { origin: 'https://pki.example.com', 'access-control-request-method': 'DELETE' },
+    });
+    await app.close();
+    expect(String(res.headers['access-control-allow-methods']).split(/, ?/).sort()).toEqual(
+      ['DELETE', 'GET', 'HEAD', 'PATCH', 'POST', 'PUT'],
+    );
   });
 });
