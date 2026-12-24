@@ -7,8 +7,8 @@ calling the PKI Manager backend REST API. See the root `AGENTS.md` for repo-wide
 
 ## What it is
 
-- Module `github.com/oriolrius/pki-manager-issuer`, Go 1.26.11. Deps: controller-runtime 0.24,
-  cert-manager 1.21 APIs, k8s 0.36.
+- Module `github.com/oriolrius/pki-manager-issuer`, Go 1.27.4. Deps: controller-runtime 0.25,
+  cert-manager 1.22 APIs, k8s 0.37.
 - CRDs in group `pki-manager.issuer.io/v1alpha1`: `Issuer` (namespaced) + `ClusterIssuer`
   (cluster-scoped), sharing `IssuerSpec`.
 - `main.go` runs three reconcilers: `IssuerReconciler` for `Issuer` and for `ClusterIssuer`,
@@ -46,7 +46,7 @@ change both sides together when the external API changes.
 | `make docker-build` | `docker build -t $(IMG) .` (default `ghcr.io/oriolrius/pki-manager-issuer:dev`) |
 | `make e2e-in-cluster` | deploy OpenBao, backend, issuer and cert-manager in kind; complete issuance checks in `test/e2e/in-cluster/README.md` |
 
-`Dockerfile`: static `golang:1.26.11` build (pinned by digest) → distroless nonroot (UID 65532), binary `/manager`; the builder's patched CA bundle replaces distroless's stale one (#9).
+`Dockerfile`: static `golang:1.27.4` build (pinned by digest) → distroless nonroot (UID 65532), binary `/manager`; the builder's patched CA bundle replaces distroless's stale one (#9).
 Install via Helm chart `deploy/helm/pki-manager-issuer/`:
 
 ```bash
