@@ -1,3 +1,29 @@
+## v4.2.2 (2026-12-24)
+
+**Updates of the dependencies**
+
+This release integrates the open dependency updates. PKI Manager has no new functions and no database migration.
+
+- **Backend**: `better-sqlite3` 13, Fastify 5.12.10, `@fastify/cors` 11, tRPC 11.36, `node-forge` 1.4.5 and `jose` 6.3.
+- **Web UI**: React 19.3, Swagger UI 5.36, Tailwind CSS 4.3 and Vite 8.4.
+- **Kubernetes issuer**: controller-runtime 0.25, Kubernetes 0.37 modules, cert-manager 1.22 modules and Go 1.27.
+- **Images**: new `nginx` base image of the web UI and new Go image of the issuer.
+
+**Before you upgrade**
+
+- If you run the backend from source, you need Node.js 22.14 or later. The images have the correct version.
+- The OpenAPI document declares optional empty values as OpenAPI 3.1 types (`"null"`) in place of `nullable: true`. The paths and the operations are the same.
+- To go back, use the `4.2.1` images with the same database.
+
+### Fix
+
+- **deps**: give Swagger UI the immutable version that it needs
+- **deps**: ask for Node.js 22.14 or later
+- **deps**: update the Go modules of the Kubernetes issuer
+- **deps**: update the npm packages of the backend and the frontend
+- **cors**: permit PUT, PATCH and DELETE from the listed origins
+- **deps**: give minimatch 11 the brace-expansion version that it needs
+
 ## v4.2.1 (2026-12-24)
 
 **Security updates of the dependencies**
