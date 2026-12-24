@@ -48,12 +48,14 @@ const rest = async (method: string, path: string, body?: unknown) => {
 };
 
 beforeAll(async () => {
+  // An RSA-4096 key can take more than 10 s on a busy machine.
+  process.env.OPENBAO_TIMEOUT_MS ??= '60000';
   live = await isKmsAvailable();
   if (!live) return;
   process.env.ALLOW_UNAUTHENTICATED_SPIFFE = 'true';
   caller = appRouter.createCaller(await createContext({ req: { ip: '192.0.2.1' } as FastifyRequest, res: {} as FastifyReply }));
-  const made = await caller.spiffe.create({ name: DOMAIN, serverAddress: 'spire.example.com', pkiUrl: 'https://pki.example.com/' });
-  token = made.token;
+  await caller.spiffe.create({ name: DOMAIN, serverAddress: 'spire.example.com', pkiUrl: 'https://pki.example.com/' });
+  token = (await caller.spiffe.renewKit({ name: DOMAIN })).token;
   const got = await caller.spiffe.get({ name: DOMAIN });
   rootId = got.caId;
   nodeId = got.nodeCaId;
@@ -182,6 +184,29 @@ describe('SPIRE upstream routes', () => {
     }
     const [row] = await db.select().from(auditLog).where(and(eq(auditLog.operation, 'spiffe.intermediate.sign'), eq(auditLog.status, 'failure'))).orderBy(desc(auditLog.timestamp)).limit(1);
     expect(row.details).toContain(DOMAIN);
+    // These two stop before the service, and the operator must see them too.
+    expect((await sign(undefined, undefined, { ttl: '7d' })).status).toBe(400);
+    const errors = (await caller.spiffe.activity({ name: DOMAIN, limit: 200, failures: true })).items.map((a) => a.error);
+    expect(errors).toEqual(expect.arrayContaining(['The ttl is not valid', 'The body is not JSON']));
+  });
+  it2('show who did what: the first signature, a renewal, a change of a person and a refused token', async () => {
+    const list = async (p: { kind?: 'server' | 'people'; failures?: boolean; limit?: number } = {}) => (await caller.spiffe.activity({ name: DOMAIN, limit: 200, ...p })).items;
+    const signed = (await list({ kind: 'server' })).filter((a) => a.status === 'success');
+    expect(signed.at(-1)).toMatchObject({ operation: 'spiffe.intermediate.sign', renewal: false, actorType: 'integration', actorName: `SPIRE server of ${DOMAIN}`, ipAddress: '127.0.0.1' });
+    expect((await sign()).status).toBe(200);
+    expect((await list())[0]).toMatchObject({ operation: 'spiffe.intermediate.sign', renewal: true, status: 'success' });
+    expect((await caller.spiffe.get({ name: DOMAIN })).intermediates.map((i) => i.renewal).slice(-2)).toEqual([true, false]);
+    expect((await list({ kind: 'people' })).every((a) => a.operation !== 'spiffe.intermediate.sign')).toBe(true);
+    expect((await list({ failures: true })).every((a) => a.status === 'failure')).toBe(true);
+    expect(await caller.spiffe.activity({ name: DOMAIN, limit: 1 })).toMatchObject({ hasMore: true, items: [{}] });
+
+    // A revoked token still tells whose it was, and it opens nothing.
+    const extra = await caller.spiffe.renewKit({ name: DOMAIN });
+    const [{ id }] = await db.select().from(integrations).where(eq(integrations.tokenPrefix, extra.token.slice(0, 12)));
+    await caller.spiffe.revokeToken({ name: DOMAIN, tokenId: id });
+    expect((await sign(undefined, undefined, {}, extra.token)).status).toBe(403);
+    expect((await list({ failures: true }))[0]).toMatchObject({ operation: 'external.reject', actorName: `SPIRE server of ${DOMAIN}`, error: 'The token is revoked or not for a SPIRE server' });
+    expect(JSON.stringify(await list())).not.toContain(extra.token);
   });
   it2('refuse an unknown token and a token of another kind', async () => {
     const { token: generic } = await getIntegrationService().register(ctx, { name: 'g', caId: generalId, kind: 'generic' });
@@ -247,7 +272,8 @@ describe('SPIRE upstream routes', () => {
   });
   it2('limit the signatures of one hour', async () => {
     const name = `limit-${DOMAIN}`;
-    const made = await caller.spiffe.create({ name, serverAddress: 'a', pkiUrl: 'https://pki.example.com' });
+    await caller.spiffe.create({ name, serverAddress: 'a', pkiUrl: 'https://pki.example.com' });
+    const made = await caller.spiffe.renewKit({ name });
     const { id } = await caller.spiffe.get({ name });
     const now = new Date();
     await db.insert(spiffeIntermediates).values(Array.from({ length: 30 }, () => ({ id: randomUUID(), domainId: id, serialNumber: randomUUID(), certificatePem: 'x', notBefore: now, notAfter: now, createdAt: now })));

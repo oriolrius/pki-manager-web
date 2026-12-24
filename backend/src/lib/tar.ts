@@ -9,8 +9,8 @@ const BLOCK = 512;
 const encoder = new TextEncoder();
 
 /**
- * A POSIX ustar archive of small text files. A browser download of single files loses the
- * permissions; an archive keeps them, so the token file stays private to its owner.
+ * A POSIX ustar archive of small text files. The web UI and the install script get the same one.
+ * It keeps the permissions, so the token file stays private to its owner.
  */
 export function makeTar(files: TarFile[], mtime = new Date()): Uint8Array<ArrayBuffer> {
   const blocks: Uint8Array[] = [];

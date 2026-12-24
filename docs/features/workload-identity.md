@@ -13,9 +13,11 @@ links:
 ## What you can do
 
 - Create a domain (a SPIFFE trust domain) with its own root.
-- Download the files that start a SPIRE server below that root, with Docker Compose.
+- Start a SPIRE server below that root with one command, or download the same files. Both use Docker Compose.
+- Run a demo on one machine: an app reads PostgreSQL with no password, and four other clients are refused.
 - See the date when the identities stop if the server does not renew, the signing history, and the
   requests that PKI Manager refused.
+- See who did what in a domain: people, the first signature, the renewals and the refused requests.
 - Change the token of the server without a stop, stop the signing, or archive the domain.
 
 ## How it works

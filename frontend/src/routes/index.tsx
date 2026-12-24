@@ -318,7 +318,7 @@ function Dashboard() {
 /** Shown only when a workload domain exists: the date when its identities stop. */
 export function WorkloadDomainsCard() {
   const now = useCurrentTime();
-  const domains = (trpc.spiffe.list.useQuery().data ?? []).filter((d) => d.status !== 'archived');
+  const domains = (trpc.spiffe.list.useQuery().data ?? []).filter((d) => d.status !== 'archived' && !d.demo);
   if (domains.length === 0) return null;
   return (
     <section aria-label="Workload Identity" className="rounded-lg border bg-card p-4">

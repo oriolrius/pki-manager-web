@@ -16,6 +16,7 @@ const pageTitles: Record<string, string> = {
   '/spiffe': 'Workload Identity',
   '/spiffe/domains/new': 'New Workload Domain',
   '/spiffe/domain': 'Workload Domain',
+  '/spiffe/demo': 'Workload Identity Demo',
   '/audit': 'Audit Log',
   '/api-docs': 'API Documentation',
   '/ssh': 'SSH Certificate Manager',

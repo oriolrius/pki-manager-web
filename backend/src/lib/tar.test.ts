@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
-import { makeTar } from './tar';
+import { makeTar } from './tar.js';
 
 it('makes an archive that the real tar reads, with the permissions of each file', () => {
   const dir = mkdtempSync(join(tmpdir(), 'pki-tar-'));

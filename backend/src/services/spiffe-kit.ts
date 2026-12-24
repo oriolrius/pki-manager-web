@@ -36,41 +36,20 @@ export function folderOf(domain: string): string {
   return `spire--${slug.slice(0, 40)}-${createHash('sha256').update(domain).digest('hex').slice(0, 10)}`;
 }
 
-const pem = (text: string): string => `${text.trim()}\n`;
+export const pem = (text: string): string => `${text.trim()}\n`;
 
-export function serverKit(i: ServerKitInput): KitFile[] {
+/** server.conf and the files that it names: the same for a domain and for the demo. */
+export function serverFiles(i: ServerKitInput): KitFile[] {
   const files: KitFile[] = [
-    { path: 'compose.yaml', mode: 0o644, content: `# SPIRE server of the trust domain ${i.trustDomain}. Made by PKI Manager.
-# Start: docker compose up -d
-name: ${folderOf(i.trustDomain)}
-services:
-  spire-server:
-    image: ${SPIRE_SERVER_IMAGE}
-    command: ["-config", "/etc/spire/server/server.conf"]
-    # VAULT_TOKEN: the token of this domain in PKI Manager.
-    env_file: ./secrets/token.env
-    volumes:
-      - ./server.conf:/etc/spire/server/server.conf:ro
-      - ./pki:/run/pki:ro
-      # The hosts, the rules and the signing key of SPIRE. Make a backup of this volume.
-      - server-data:/var/lib/spire/server
-    ports: ["${SPIRE_PORT}:${SPIRE_PORT}"]
-    extra_hosts: ["host.docker.internal:host-gateway"]
-    healthcheck:
-      test: ["CMD", "/opt/spire/bin/spire-server", "healthcheck"]
-      interval: 5s
-      retries: 24
-    # The first start needs PKI Manager. Docker tries again until it answers.
-    restart: unless-stopped
-volumes:
-  server-data:
-` },
     { path: 'server.conf', mode: 0o644, content: `server {
   bind_address = "0.0.0.0"
   bind_port = "${SPIRE_PORT}"
   trust_domain = "${i.trustDomain}"
   data_dir = "/var/lib/spire/server"
   log_level = "INFO"
+  # One log line with type=audit for each request to this server: agents, entries and identities.
+  audit_log_enabled = true
+  audit_log_exclude_agent_sync = true
   ca_key_type = "ec-p256"
   ca_ttl = "168h"
   default_x509_svid_ttl = "1h"
@@ -118,5 +97,37 @@ health_checks {
     { path: 'secrets/token.env', mode: 0o600, content: `VAULT_TOKEN=${i.token}\n` },
   ];
   if (i.pkiTlsCaPem) files.push({ path: 'pki/pki-manager-tls-ca.crt', mode: 0o644, content: pem(i.pkiTlsCaPem) });
+  return files;
+}
+
+export function serverKit(i: ServerKitInput): KitFile[] {
+  const files: KitFile[] = [
+    { path: 'compose.yaml', mode: 0o644, content: `# SPIRE server of the trust domain ${i.trustDomain}. Made by PKI Manager.
+# Start: docker compose up -d
+name: ${folderOf(i.trustDomain)}
+services:
+  spire-server:
+    image: ${SPIRE_SERVER_IMAGE}
+    command: ["-config", "/etc/spire/server/server.conf"]
+    # VAULT_TOKEN: the token of this domain in PKI Manager.
+    env_file: ./secrets/token.env
+    volumes:
+      - ./server.conf:/etc/spire/server/server.conf:ro
+      - ./pki:/run/pki:ro
+      # The hosts, the rules and the signing key of SPIRE. Make a backup of this volume.
+      - server-data:/var/lib/spire/server
+    ports: ["${SPIRE_PORT}:${SPIRE_PORT}"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    healthcheck:
+      test: ["CMD", "/opt/spire/bin/spire-server", "healthcheck"]
+      interval: 5s
+      retries: 24
+    # The first start needs PKI Manager. Docker tries again until it answers.
+    restart: unless-stopped
+volumes:
+  server-data:
+` },
+    ...serverFiles(i),
+  ];
   return files;
 }

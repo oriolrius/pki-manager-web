@@ -1,6 +1,6 @@
 /** Texts and URL state of the audit log page (/audit). The server filters and pages (`audit.list`). */
 
-export const AUDIT_AREAS = { pki: 'CAs and certificates', ssh: 'SSH', integrations: 'Integrations', keys: 'Key store', audit: 'Audit log and reports' } as const;
+export const AUDIT_AREAS = { pki: 'CAs and certificates', ssh: 'SSH', workload: 'Workload Identity', integrations: 'Integrations', keys: 'Key store', audit: 'Audit log and reports' } as const;
 export const AUDIT_RESULTS = { success: 'OK', failure: 'Failed', partial: 'Partly done' } as const;
 export const AUDIT_PAGE_SIZE = 50;
 
@@ -68,6 +68,9 @@ const OPERATIONS: Record<string, string> = {
   'ssh.krl.generate': 'Make a KRL', 'ssh.krl.publish': 'Publish a KRL', 'ssh.krl.distribute': 'Fetch a KRL', 'ssh.host_krl.generate': 'Make a host KRL',
   'ssh.token.mint': 'Create an SSH fleet token', 'ssh.token.revoke': 'Revoke an SSH fleet token', 'ssh.external.sign': 'Sign an SSH certificate for a token', 'ssh.external.principals.fetch': 'Fetch SSH principals',
   'ssh.zone.create': 'Create an SSH zone', 'ssh.zone.update': 'Change an SSH zone', 'ssh.zone.archive': 'Archive an SSH zone',
+  'spiffe.domain.create': 'Create a domain', 'spiffe.domain.stop': 'Stop signing', 'spiffe.domain.resume': 'Start signing again', 'spiffe.domain.archive': 'Archive a domain',
+  'spiffe.token.create': 'Download the files, with a new token', 'spiffe.token.revoke': 'Revoke a token of the identity server', 'spiffe.code.create': 'Make an install command', 'spiffe.code.use': 'Use an install command',
+  'spiffe.demo.remove': 'Remove the demo', 'spiffe.intermediate.sign': 'Sign the intermediate of an identity server',
   'audit.list': 'Read the audit log', 'audit.generateReport': 'Make a report',
 };
 /** The readable name of an operation, or its code when it has none. */

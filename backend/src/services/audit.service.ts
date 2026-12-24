@@ -1,7 +1,7 @@
 /** Reads the audit log for the web UI (tRPC) and the REST API. The rows are written by lib/audit.ts. */
 import { and, asc, desc, eq, gte, inArray, like, lte, ne, notLike, or, sql, type SQL } from 'drizzle-orm';
 import type { db as database } from '../db/client.js';
-import { auditLog, certificateAuthorities, certificates, sshCas, sshHosts } from '../db/schema.js';
+import { auditLog, certificateAuthorities, certificates, spiffeTrustDomains, sshCas, sshHosts } from '../db/schema.js';
 import { createAuditLog } from '../lib/audit.js';
 import { isOIDCEnabled } from '../lib/oidc.js';
 
@@ -12,6 +12,7 @@ export const canReadAudit = (user: { roles?: string[] } | undefined | null): boo
 export const AUDIT_AREAS = {
   pki: ['ca.', 'certificate.', 'crl.'],
   ssh: ['ssh.'],
+  workload: ['spiffe.'],
   integrations: ['integration.', 'external.', 'scep.'],
   keys: ['kms.', 'migration.'],
   audit: ['audit.'],
@@ -40,7 +41,7 @@ export interface AuditQuery {
 }
 
 /** The objects that have a page in the web UI. */
-const OBJECT_TABLES = { ca: certificateAuthorities, certificate: certificates, ssh_ca: sshCas, ssh_host: sshHosts };
+const OBJECT_TABLES = { ca: certificateAuthorities, certificate: certificates, ssh_ca: sshCas, ssh_host: sshHosts, spiffe_domain: spiffeTrustDomains };
 
 /** The ids of the objects in these rows that are still in the database. */
 async function existingObjects(db: typeof database, rows: { entityType: string; entityId: string | null }[]): Promise<Set<string>> {

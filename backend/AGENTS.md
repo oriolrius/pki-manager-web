@@ -64,7 +64,11 @@ throw typed errors (`CANotFoundError`, …); the edge maps them to tRPC/HTTP cod
   refuses other work for a reserved CA (`CaPurposeError`), so a new route cannot forget the check.
   Filter `purpose === 'general'` in each place where a person selects a CA.
 - Integration kind `spire` works only below `/api/v1/external/spire`.
-- Test with real software: `tests/spiffe/e2e.sh` at the repository root.
+- `services/spiffe-demo-kit.ts` makes the files of the demo, `services/install-script.ts` has the public
+  `run.sh`, and `rest/routes/install.routes.ts` gives both. The install command and **Download files**
+  use one archive (`newKit` in the service): do not make a second path. The images are pinned by digest.
+- Test with real software: `tests/spiffe/e2e.sh` (signing) and `tests/spiffe/install.sh` (install
+  command and demo) at the repository root.
 
 ## Data model — `src/db/schema.ts`
 

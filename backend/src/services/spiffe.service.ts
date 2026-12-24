@@ -2,17 +2,20 @@
  * SPIFFE trust domains (decision-020). PKI Manager owns the root of a domain and signs the
  * intermediate CA of its SPIRE server. SPIRE issues the identities.
  */
-import { randomUUID, X509Certificate } from 'node:crypto';
-import { and, desc, eq, gte, isNull, ne, sql } from 'drizzle-orm';
-import { auditLog, certificateAuthorities, integrations, spiffeIntermediates, spiffeTrustDomains, type SpiffeTrustDomain } from '../db/schema.js';
+import { createHash, randomBytes, randomUUID, X509Certificate } from 'node:crypto';
+import { and, desc, eq, gt, gte, inArray, isNull, ne, or, sql } from 'drizzle-orm';
+import { createAuditLog, type AuditOperation } from '../lib/audit.js';
+import { auditLog, certificateAuthorities, integrations, spiffeInstallCodes, spiffeIntermediates, spiffeTrustDomains, type SpiffeTrustDomain } from '../db/schema.js';
 import { TAG, parseDer, pemToDer } from '../crypto/der.js';
 import { parseCsr } from '../crypto/x509-builder.js';
 import { OID } from '../crypto/x509-extensions.js';
 import { crlDistributionUrl } from '../lib/crl-url.js';
 import { getKMSService } from '../kms/service.js';
 import { logger } from '../lib/logger.js';
+import { makeTar } from '../lib/tar.js';
 import { getCAService } from './ca.service.js';
 import { getIntegrationService, type DbTransaction } from './integration.service.js';
+import { DEMO_FOLDER, demoKit } from './spiffe-demo-kit.js';
 import { folderOf, serverKit, type KitFile } from './spiffe-kit.js';
 import type { ServiceContext } from './types.js';
 
@@ -21,6 +24,8 @@ const MIN_SECONDS = 300;
 /** A SPIRE server asks every few days. More than this in one hour is a fault or an abuse. */
 const MAX_SIGNATURES_PER_HOUR = 30;
 const MAX_TOKENS = 2;
+const CODE_MINUTES = 30;
+const hashCode = (code: string): string => createHash('sha256').update(code).digest('hex');
 
 export type SpiffeErrorCode = 'NOT_FOUND' | 'CONFLICT' | 'INVALID' | 'STOPPED' | 'FORBIDDEN' | 'RATE_LIMITED';
 export class SpiffeError extends Error {
@@ -37,11 +42,14 @@ export interface CreateDomainParams {
   pkiUrl: string;
   pkiTlsCaPem?: string;
   createdBy?: string;
+  demo?: boolean;
 }
 
+/** `archive` is what a person downloads and what the install command gets. */
 export interface DomainKit {
   token: string;
   files: KitFile[];
+  archive: Buffer;
   /** The name of the folder and of the archive. */
   folder: string;
 }
@@ -78,12 +86,16 @@ function checkTlsCa(text: string | undefined): string | undefined {
   try { return blocks.map((b) => new X509Certificate(b).toString().trim()).join('\n'); } catch { throw new SpiffeError('INVALID', 'The TLS CA is not a certificate'); }
 }
 
+export const ACTIVITY_KINDS = ['server', 'people'] as const;
+export type ActivityKind = (typeof ACTIVITY_KINDS)[number];
+
 export class SpiffeService {
-  private async audit(ctx: ServiceContext, operation: string, entityId: string | null, status: 'success' | 'failure', details: Record<string, unknown>): Promise<void> {
-    await ctx.db.insert(auditLog).values({ id: randomUUID(), operation, entityType: 'spiffe_domain', entityId, status, ipAddress: ctx.ipAddress, details: JSON.stringify(details) });
+  private async audit(ctx: ServiceContext, operation: AuditOperation, entityId: string | null, status: 'success' | 'failure', details: Record<string, unknown>): Promise<void> {
+    await createAuditLog({ db: ctx.db, operation, entityType: 'spiffe_domain', entityId: entityId ?? undefined, status, ipAddress: ctx.ipAddress ?? undefined, details });
   }
 
-  private async audited<T>(ctx: ServiceContext, operation: string, entityId: string | null, details: Record<string, unknown>, fn: () => Promise<T>): Promise<T> {
+  /** `fn` can add to `details` what it learns. */
+  private async audited<T>(ctx: ServiceContext, operation: AuditOperation, entityId: string | null, details: Record<string, unknown>, fn: () => Promise<T>): Promise<T> {
     try {
       const result = await fn();
       await this.audit(ctx, operation, entityId, 'success', details);
@@ -111,26 +123,24 @@ export class SpiffeService {
     return getKMSService().getCertificate(ca.kmsCertificateId, ca.id);
   }
 
-  /** It reads the domain again: its state can change while the key store works. */
-  private assertRoomForToken(tx: DbTransaction | ServiceContext['db'], domainId: string): void {
-    const d = tx.select().from(spiffeTrustDomains).where(eq(spiffeTrustDomains.id, domainId)).get();
-    if (!d) throw new SpiffeError('NOT_FOUND', 'The trust domain was removed');
-    if (d.status !== 'active') throw new SpiffeError('STOPPED', `Trust domain ${d.name} is ${d.status}`);
-    const tokens = tx.select({ id: integrations.id }).from(integrations).where(and(eq(integrations.caId, d.caId), eq(integrations.kind, 'spire'), isNull(integrations.revokedAt))).all();
-    if (tokens.length >= MAX_TOKENS) throw new SpiffeError('CONFLICT', 'The domain has two tokens. Revoke the one that is not in use first');
-  }
-
   /**
    * A new token and the files that hold it. The token is not stored, so each kit has its own.
-   * The check of the domain and the new token are one transaction, after all the work with the key store.
+   * `claim`, the check of the domain and the new token are one transaction, after all the work with the key store.
    */
-  private async newKit(ctx: ServiceContext, d: SpiffeTrustDomain, createdBy?: string): Promise<DomainKit> {
-    const nodeCaPem = await this.caPem(ctx, d.nodeCaId);
-    const { token } = await getIntegrationService().register(ctx, { name: `SPIRE server of ${d.name}`, caId: d.caId, kind: 'spire', createdBy }, (tx) => this.assertRoomForToken(tx, d.id));
-    return { token, folder: folderOf(d.name), files: serverKit({ trustDomain: d.name, pkiUrl: d.pkiUrl, pkiTlsCaPem: d.pkiTlsCaPem, nodeCaPem, token }) };
+  private async newKit(ctx: ServiceContext, d: SpiffeTrustDomain, createdBy: string | undefined, claim: (tx: DbTransaction) => void): Promise<DomainKit> {
+    const [nodeCaPem, rootPem] = await Promise.all([this.caPem(ctx, d.nodeCaId), this.caPem(ctx, d.caId)]);
+    const { token } = await getIntegrationService().register(ctx, { name: `SPIRE server of ${d.name}`, caId: d.caId, kind: 'spire', createdBy }, (tx) => {
+      claim(tx);
+      this.assertRoomForToken(tx, d.id);
+    });
+    const input = { trustDomain: d.name, pkiUrl: d.pkiUrl, pkiTlsCaPem: d.pkiTlsCaPem, nodeCaPem, token };
+    const files = d.demo ? demoKit({ ...input, rootPem }) : serverKit(input);
+    const folder = d.demo ? DEMO_FOLDER : folderOf(d.name);
+    return { token, files, folder, archive: Buffer.from(makeTar(files.map((f) => ({ ...f, path: `${folder}/${f.path}` })))) };
   }
 
-  async create(ctx: ServiceContext, p: CreateDomainParams): Promise<DomainKit & { id: string; name: string }> {
+  /** The domain and its CAs. The token comes later, with the files or with an install code. */
+  async create(ctx: ServiceContext, p: CreateDomainParams): Promise<{ id: string; name: string }> {
     const id = randomUUID();
     const name = p.name.trim();
     return this.audited(ctx, 'spiffe.domain.create', id, { name }, async () => {
@@ -144,22 +154,23 @@ export class SpiffeService {
       const ca = (cn: string, purpose: 'spiffe_root' | 'spiffe_node') => getCAService().create(ctx,
         { subject: { commonName: cn, organization: name, country: '' }, keyAlgorithm: 'RSA-4096', validityYears: 10 }, purpose);
       const made: string[] = [];
-      let row: Omit<SpiffeTrustDomain, 'status'>;
       try {
         const root = await ca('SPIFFE root', 'spiffe_root');
         made.push(root.id);
         const node = await ca('SPIFFE node CA', 'spiffe_node');
         made.push(node.id);
-        row = { id, name, caId: root.id, nodeCaId: node.id, serverAddress: p.serverAddress.trim(), pkiUrl, pkiTlsCaPem: pkiTlsCaPem ?? null, createdAt: new Date(), updatedAt: new Date() };
+        const row = { id, name, caId: root.id, nodeCaId: node.id, serverAddress: p.serverAddress.trim(), pkiUrl, pkiTlsCaPem: pkiTlsCaPem ?? null, demo: p.demo ?? false, createdAt: new Date(), updatedAt: new Date() };
         await ctx.db.insert(spiffeTrustDomains).values(row);
       } catch (error) {
         for (const caId of made) await getCAService().delete(ctx, { id: caId, destroyKey: true, forceDelete: true }, true).catch((e) => logger.warn({ caId, error: e }, 'CA of an incomplete trust domain was not removed'));
         // Another request made the same name while the keys were in work.
         const [now] = await ctx.db.select({ id: spiffeTrustDomains.id }).from(spiffeTrustDomains).where(eq(spiffeTrustDomains.name, name)).limit(1);
-        throw now ? new SpiffeError('CONFLICT', `Trust domain ${name} exists already`) : error;
+        if (now) throw new SpiffeError('CONFLICT', `Trust domain ${name} exists already`);
+        if (p.demo) await this.assertNoDemo(ctx);
+        throw error;
       }
       logger.info({ domainId: id, name }, 'SPIFFE trust domain created');
-      return { id, name, ...(await this.newKit(ctx, { ...row, status: 'active' }, p.createdBy)) };
+      return { id, name };
     });
   }
 
@@ -183,7 +194,7 @@ export class SpiffeService {
     }
     if (d.status !== 'active') health = d.status;
     return {
-      id: d.id, name: d.name, status: d.status, health, caId: d.caId, nodeCaId: d.nodeCaId, serverAddress: d.serverAddress, pkiUrl: d.pkiUrl,
+      id: d.id, name: d.name, demo: d.demo, status: d.status, health, caId: d.caId, nodeCaId: d.nodeCaId, serverAddress: d.serverAddress, pkiUrl: d.pkiUrl,
       createdAt: d.createdAt.toISOString(),
       identitiesStopAt: last?.notAfter.toISOString() ?? null,
       renewalExpectedAt: last ? new Date((last.notBefore.getTime() + last.notAfter.getTime()) / 2).toISOString() : null,
@@ -195,20 +206,49 @@ export class SpiffeService {
 
   async get(ctx: ServiceContext, name: string) {
     const d = await this.byName(ctx, name);
-    const [summary, tokens, rows, activity, rootPem] = await Promise.all([
+    const [summary, tokens, rows, activity, rootPem, [code]] = await Promise.all([
       this.summary(ctx, d),
       this.activeTokens(ctx, d.caId),
-      ctx.db.select().from(spiffeIntermediates).where(eq(spiffeIntermediates.domainId, d.id)).orderBy(desc(spiffeIntermediates.createdAt), desc(sql`rowid`)).limit(20),
-      ctx.db.select().from(auditLog).where(and(eq(auditLog.entityType, 'spiffe_domain'), eq(auditLog.entityId, d.id))).orderBy(desc(auditLog.timestamp)).limit(20),
+      ctx.db.select().from(spiffeIntermediates).where(eq(spiffeIntermediates.domainId, d.id)).orderBy(desc(spiffeIntermediates.createdAt), desc(sql`rowid`)).limit(21),
+      this.activity(ctx, { name, limit: 20 }),
       this.caPem(ctx, d.caId),
+      ctx.db.select().from(spiffeInstallCodes).where(eq(spiffeInstallCodes.domainId, d.id)).orderBy(desc(spiffeInstallCodes.createdAt), desc(sql`rowid`)).limit(1),
     ]);
     return {
       ...summary,
+      pkiTlsCaPem: d.pkiTlsCaPem,
+      folder: d.demo ? DEMO_FOLDER : folderOf(d.name),
+      code: code ? { id: code.id, expiresAt: code.expiresAt.toISOString(), usedAt: code.usedAt?.toISOString() ?? null, usedFrom: code.usedIp, cancelled: code.cancelledAt !== null } : null,
       rootPem,
       rootNotAfter: new Date(new X509Certificate(rootPem).validTo).toISOString(),
       tokens: tokens.map((t) => ({ id: t.id, tokenPrefix: t.tokenPrefix, lastSeen: t.lastSeen?.toISOString() ?? null, createdAt: t.createdAt.toISOString() })),
-      intermediates: rows.map((r) => ({ id: r.id, serialNumber: r.serialNumber, notBefore: r.notBefore.toISOString(), notAfter: r.notAfter.toISOString(), ipAddress: r.ipAddress, createdAt: r.createdAt.toISOString() })),
-      activity: activity.map((a) => ({ id: a.id, at: a.timestamp.toISOString(), operation: a.operation, status: a.status, error: (JSON.parse(a.details ?? '{}') as { error?: string }).error ?? null })),
+      // 21 rows are read and 20 are sent, so the first signature of the domain is known.
+      intermediates: rows.slice(0, 20).map((r, i) => ({ id: r.id, renewal: i < rows.length - 1, serialNumber: r.serialNumber, notBefore: r.notBefore.toISOString(), notAfter: r.notAfter.toISOString(), ipAddress: r.ipAddress, createdAt: r.createdAt.toISOString() })),
+      activity: activity.items,
+    };
+  }
+
+  /** What people and the SPIRE server did with a domain, with the requests that its tokens did not permit. */
+  async activity(ctx: ServiceContext, p: { name: string; kind?: ActivityKind; failures?: boolean; limit: number }) {
+    const d = await this.byName(ctx, p.name);
+    const own = and(eq(auditLog.entityType, 'spiffe_domain'), eq(auditLog.entityId, d.id));
+    // A refused request has the integration (the token), also when the token is revoked.
+    const refused = and(eq(auditLog.operation, 'external.reject'), eq(auditLog.entityType, 'integration'),
+      inArray(auditLog.entityId, ctx.db.select({ id: integrations.id }).from(integrations).where(eq(integrations.caId, d.caId))));
+    const which = p.kind === 'server' ? or(refused, and(own, eq(auditLog.operation, 'spiffe.intermediate.sign')))
+      : p.kind === 'people' ? and(own, ne(auditLog.operation, 'spiffe.intermediate.sign')) : or(own, refused);
+    const rows = await ctx.db.select().from(auditLog).where(and(which, p.failures ? eq(auditLog.status, 'failure') : undefined))
+      .orderBy(desc(auditLog.timestamp), desc(sql`rowid`)).limit(p.limit + 1);
+    return {
+      hasMore: rows.length > p.limit,
+      items: rows.slice(0, p.limit).map((a) => {
+        const details = JSON.parse(a.details ?? '{}') as { error?: string; renewal?: boolean; statusCode?: number };
+        return {
+          id: a.id, at: a.timestamp.toISOString(), operation: a.operation, status: a.status, renewal: details.renewal ?? null,
+          error: details.error ?? (details.statusCode ? `HTTP ${details.statusCode}` : null),
+          actorType: a.actorType, actorName: a.actorName, ipAddress: a.ipAddress,
+        };
+      }),
     };
   }
 
@@ -217,7 +257,95 @@ export class SpiffeService {
     const d = await this.byName(ctx, name);
     return this.audited(ctx, 'spiffe.token.create', d.id, { name }, async () => {
       this.assertRoomForToken(ctx.db, d.id);
-      return this.newKit(ctx, d, createdBy);
+      return this.newKit(ctx, d, createdBy, (tx) => this.cancelCodes(tx, d.id));
+    });
+  }
+
+  /**
+   * A code for the install command: 128 random bits, one use, 30 minutes. Only its hash is stored.
+   * A new code cancels the code before it.
+   */
+  async createCode(ctx: ServiceContext, name: string, createdBy?: string): Promise<{ id: string; code: string; expiresAt: string }> {
+    const d = await this.byName(ctx, name);
+    return this.audited(ctx, 'spiffe.code.create', d.id, { name }, async () => {
+      const id = randomUUID();
+      const code = randomBytes(16).toString('base64url');
+      const now = new Date();
+      // Whole seconds, as SQLite stores them.
+      const expiresAt = new Date((Math.floor(now.getTime() / 1000) + CODE_MINUTES * 60) * 1000);
+      ctx.db.transaction((tx) => {
+        this.assertRoomForToken(tx, d.id);
+        this.cancelCodes(tx, d.id);
+        tx.insert(spiffeInstallCodes).values({ id, domainId: d.id, codeHash: hashCode(code), createdBy: createdBy ?? null, createdAt: now, expiresAt }).run();
+      });
+      return { id, code, expiresAt: expiresAt.toISOString() };
+    });
+  }
+
+  private cancelCodes(tx: DbTransaction, domainId: string): void {
+    tx.update(spiffeInstallCodes).set({ cancelledAt: new Date() })
+      .where(and(eq(spiffeInstallCodes.domainId, domainId), isNull(spiffeInstallCodes.usedAt), isNull(spiffeInstallCodes.cancelledAt))).run();
+  }
+
+  /** It reads the domain again: its state can change while the key store works. */
+  private assertRoomForToken(tx: DbTransaction | ServiceContext['db'], domainId: string): void {
+    const d = tx.select().from(spiffeTrustDomains).where(eq(spiffeTrustDomains.id, domainId)).get();
+    if (!d) throw new SpiffeError('NOT_FOUND', 'The trust domain was removed');
+    if (d.status !== 'active') throw new SpiffeError('STOPPED', `Trust domain ${d.name} is ${d.status}`);
+    const tokens = tx.select({ id: integrations.id }).from(integrations).where(and(eq(integrations.caId, d.caId), eq(integrations.kind, 'spire'), isNull(integrations.revokedAt))).all();
+    if (tokens.length >= MAX_TOKENS) throw new SpiffeError('CONFLICT', 'The domain has two tokens. Revoke the one that is not in use first');
+  }
+
+  /** The code is the only credential here, so each refusal has an audit row and the reason needs the right code. */
+  async redeemCode(ctx: ServiceContext, code: string): Promise<DomainKit> {
+    const [row] = /^[A-Za-z0-9_-]{22}$/.test(code)
+      ? await ctx.db.select().from(spiffeInstallCodes).where(eq(spiffeInstallCodes.codeHash, hashCode(code))).limit(1) : [];
+    return this.audited(ctx, 'spiffe.code.use', row?.domainId ?? null, {}, async () => {
+      if (!row) throw new SpiffeError('INVALID', 'the code is not correct');
+      const refuse = (r: typeof row): void => {
+        if (r.usedAt) throw new SpiffeError('CONFLICT', 'the code was used already. Make a new one in PKI Manager');
+        if (r.cancelledAt) throw new SpiffeError('CONFLICT', 'a newer code or a download replaced this code');
+        if (r.expiresAt.getTime() <= Date.now()) throw new SpiffeError('CONFLICT', 'the code ended after 30 minutes. Make a new one in PKI Manager');
+      };
+      refuse(row);
+      const [d] = await ctx.db.select().from(spiffeTrustDomains).where(eq(spiffeTrustDomains.id, row.domainId)).limit(1);
+      this.assertRoomForToken(ctx.db, row.domainId);
+      // One statement claims the code: of two requests at the same time, only one gets the row.
+      return this.newKit(ctx, d, row.createdBy ?? undefined, (tx) => {
+        const claimed = tx.update(spiffeInstallCodes).set({ usedAt: new Date(), usedIp: ctx.ipAddress ?? null })
+          .where(and(eq(spiffeInstallCodes.id, row.id), isNull(spiffeInstallCodes.usedAt), isNull(spiffeInstallCodes.cancelledAt), gt(spiffeInstallCodes.expiresAt, new Date()))).run();
+        if (claimed.changes !== 1) {
+          refuse(tx.select().from(spiffeInstallCodes).where(eq(spiffeInstallCodes.id, row.id)).get() ?? row);
+          throw new SpiffeError('CONFLICT', 'the code does not work now. Make a new one in PKI Manager');
+        }
+      });
+    });
+  }
+
+  private async assertNoDemo(ctx: ServiceContext): Promise<void> {
+    const [other] = await ctx.db.select({ name: spiffeTrustDomains.name }).from(spiffeTrustDomains).where(eq(spiffeTrustDomains.demo, true)).limit(1);
+    if (other) throw new SpiffeError('CONFLICT', 'There is a demo already. Remove it first');
+  }
+
+  /** The demo has its own domain. One at a time, because its name on a machine is fixed too. */
+  async createDemo(ctx: ServiceContext, p: { pkiUrl: string; pkiTlsCaPem?: string; createdBy?: string }): Promise<{ id: string; name: string }> {
+    await this.assertNoDemo(ctx);
+    return this.create(ctx, { ...p, name: `demo-${randomBytes(3).toString('hex')}.test`, serverAddress: 'spire-server', demo: true });
+  }
+
+  /** Deletes the demo domain, its two CAs and their keys. A real domain can only be archived. */
+  async removeDemo(ctx: ServiceContext, name: string): Promise<{ keysDestroyed: boolean }> {
+    const d = await this.byName(ctx, name);
+    return this.audited(ctx, 'spiffe.demo.remove', d.id, { name }, async () => {
+      if (!d.demo) throw new SpiffeError('CONFLICT', 'This domain is not a demo');
+      ctx.db.transaction((tx) => {
+        tx.delete(spiffeIntermediates).where(eq(spiffeIntermediates.domainId, d.id)).run();
+        tx.delete(spiffeTrustDomains).where(eq(spiffeTrustDomains.id, d.id)).run();
+        tx.delete(integrations).where(and(eq(integrations.caId, d.caId), eq(integrations.kind, 'spire'))).run();
+      });
+      let keysDestroyed = true;
+      for (const id of [d.caId, d.nodeCaId]) keysDestroyed = (await getCAService().delete(ctx, { id, destroyKey: true, forceDelete: true }, true)).keyDestroyed && keysDestroyed;
+      return { keysDestroyed };
     });
   }
 
@@ -236,6 +364,7 @@ export class SpiffeService {
       ctx.db.transaction((tx) => {
         const changed = tx.update(spiffeTrustDomains).set({ status, updatedAt: new Date() }).where(and(eq(spiffeTrustDomains.id, d.id), ne(spiffeTrustDomains.status, 'archived'))).run();
         if (changed.changes !== 1) throw new SpiffeError('CONFLICT', `Trust domain ${name} is archived`);
+        if (status !== 'active') this.cancelCodes(tx, d.id);
         if (status === 'archived') getIntegrationService().revokeSpireTokens(tx, ctx, d.caId);
       });
     });
@@ -245,7 +374,10 @@ export class SpiffeService {
   async signIntermediate(ctx: ServiceContext, p: { integrationId: string; caId: string; domainName: string; csr: string; ttlSeconds?: number }) {
     const [d] = await ctx.db.select().from(spiffeTrustDomains).where(eq(spiffeTrustDomains.caId, p.caId)).limit(1);
     if (!d) throw new SpiffeError('NOT_FOUND', 'The token has no trust domain');
-    return this.audited(ctx, 'spiffe.intermediate.sign', d.id, { name: d.name, integrationId: p.integrationId }, async () => {
+    const details: Record<string, unknown> = { name: d.name, integrationId: p.integrationId };
+    return this.audited(ctx, 'spiffe.intermediate.sign', d.id, details, async () => {
+      const [earlier] = await ctx.db.select({ id: spiffeIntermediates.id }).from(spiffeIntermediates).where(eq(spiffeIntermediates.domainId, d.id)).limit(1);
+      details.renewal = Boolean(earlier);
       if (d.name !== p.domainName) throw new SpiffeError('FORBIDDEN', `This token is for the trust domain ${d.name}`);
       if (d.status !== 'active') throw new SpiffeError('STOPPED', `The trust domain ${d.name} is ${d.status} in PKI Manager`);
       let csr: ReturnType<typeof parseCsr>;
@@ -273,6 +405,7 @@ export class SpiffeService {
         id: randomUUID(), domainId: d.id, integrationId: p.integrationId, serialNumber: signed.serialNumber, certificatePem: signed.certificatePem,
         notBefore: signed.notBefore, notAfter: signed.notAfter, ipAddress: ctx.ipAddress ?? null, createdAt: new Date(),
       });
+      Object.assign(details, { serialNumber: signed.serialNumber, notAfter: signed.notAfter.toISOString() });
       logger.info({ domain: d.name, serialNumber: signed.serialNumber, notAfter: signed.notAfter }, 'SPIFFE intermediate signed');
       return signed;
     });

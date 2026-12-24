@@ -103,6 +103,20 @@ the token with a [workload domain](../guides/workload-identity.md); `integration
 
 The token travels in `X-Vault-Token`. Errors have the form `{"errors":["text"]}`, and SPIRE writes the text in its log.
 
+## Routes of the install command
+
+The install command of a [workload domain](../guides/workload-identity.md#2-start-the-identity-server)
+uses these two public routes. They need no login and no token: the code is the credential.
+
+| Method | Path relative to `/api/v1/install` | Behavior |
+| --- | --- | --- |
+| GET | `/run.sh` | The script. It is the same for all, and it has no secret |
+| POST | `/redeem` | The body is the code, as `text/plain`. The answer is a tar archive with the files and a new token |
+
+A code has 128 random bits, works one time and ends after 30 minutes. PKI Manager stores only its hash.
+One IP address can send 10 codes in one minute. Each use, also a refused one, is in the
+audit log. The errors are plain text, because the script shows them to a person.
+
 ## Backend issuance policy and failure auditing
 
 The external issuer accepts only SAN, keyUsage, extendedKeyUsage and

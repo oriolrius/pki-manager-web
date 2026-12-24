@@ -48,3 +48,22 @@ export function saveBlob(data: BlobPart, type: string, filename: string): void {
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+export interface PkiAddress { pkiUrl: string; privateTls: boolean; pkiTlsCaPem: string }
+
+/** The address of this page is a good default, except on localhost: a container cannot use it. */
+export const defaultAddress = (): PkiAddress => ({ pkiUrl: pkiUrlProblem(window.location.origin) ? '' : window.location.origin, privateTls: false, pkiTlsCaPem: '' });
+export const addressReady = (a: PkiAddress): boolean => pkiUrlProblem(a.pkiUrl) === null && (!a.privateTls || a.pkiTlsCaPem.includes('BEGIN CERTIFICATE'));
+export const addressInput = (a: PkiAddress) => ({ pkiUrl: a.pkiUrl, pkiTlsCaPem: a.privateTls ? a.pkiTlsCaPem : undefined });
+
+export const TLS_CA_FILE = 'pki-manager-tls-ca.crt';
+
+/** The one command. The demo needs no root, only a user that can use Docker. */
+export function installCommand(p: { kind: 'server' | 'demo'; folder: string; pkiUrl: string; privateTls: boolean; code: string }): string {
+  const url = p.pkiUrl.replace(/\/+$/, '');
+  const { hostname, port: own, protocol } = new URL(url);
+  const port = hostname === 'host.docker.internal' && (own || (protocol === 'https:' ? '443' : '80'));
+  const flags = [p.privateTls && `--cacert ${TLS_CA_FILE}`, port && `--resolve host.docker.internal:${port}:127.0.0.1`].filter(Boolean).map((f) => `${f} `).join('');
+  // The quotes are for the brackets of an IPv6 address. The address itself cannot have a quote.
+  return `curl -fsSL ${flags}'${url}/api/v1/install/run.sh' \\\n  | ${p.kind === 'server' ? 'sudo ' : ''}sh -s -- ${p.folder} '${url}' ${p.code}${p.privateTls ? ` ${TLS_CA_FILE}` : ''}`;
+}

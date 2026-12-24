@@ -74,7 +74,7 @@ cd backend && pnpm typecheck
 | k8s-issuer | `k8s-issuer.yml` | changes under `k8s/issuer/`, tags `v*.*.*` | Tests the issuer, publishes its image, signs it with cosign, makes an SBOM |
 | krl-client | `krl-client.yml` | changes under `krl-client/`, tags `v*.*.*` | Tests the KRL client; on a tag, attaches the signed binary, its SBOM and its SLSA provenance to the release |
 | E2E | `e2e.yml` | pull requests to `main` that touch the backend, frontend, Docker or OpenBao fixtures, tests or their configuration; manual | Builds the images, starts `docker/docker-compose.e2e.yml`, runs the Playwright RBAC tests (see [E2E in CI](testing.md#e2e-in-ci)) |
-| Workload identity | `spiffe.yml` | pull requests to `main` that touch the backend, the nginx configuration or the test; manual | Runs [`tests/spiffe/e2e.sh`](../../tests/spiffe/e2e.sh): a real SPIRE server below a root of PKI Manager and OpenBao |
+| Workload identity | `spiffe.yml` | pull requests to `main` that touch the backend, the nginx configuration or the test; manual | Two jobs with a real SPIRE server below a root of PKI Manager and OpenBao: [`e2e.sh`](../../tests/spiffe/e2e.sh) tests the signing, and [`install.sh`](../../tests/spiffe/install.sh) runs the install command and the demo |
 | Ansible e2e | `ansible-e2e.yml` | changes to `ansible/`, the SSH routes and services, `krl-client/` | End-to-end test of the SSH host role in Docker |
 | Fuzz | `fuzz.yml` | push and pull request that touch `scep/`, `krl-client/` or `k8s/issuer/`; every Monday; manual | Runs each Go fuzz target for 30 s (5 minutes on Monday) and, on Monday, the backend property tests with more cases (see [Fuzzing](testing.md#fuzzing)) |
 | Security | `security.yml` | push and pull request to `main` | Secret scan (gitleaks) |

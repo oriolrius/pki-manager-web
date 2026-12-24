@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import { registerRestApi } from '../index.js';
 import { appRouter } from '../../trpc/router.js';
+import { getSpiffeService } from '../../services/spiffe.service.js';
 import { createContext } from '../../trpc/context.js';
 
 const oidc = vi.hoisted(() => ({ enabled: true }));
@@ -39,6 +40,17 @@ describe('Access to the audit log', () => {
     await expect(user.audit.generateReport({ reportType: 'ca_operations', format: 'csv' })).rejects.toMatchObject({ code: 'FORBIDDEN' });
     expect((await admin.audit.list({})).items).toBeInstanceOf(Array);
     expect((await user.audit.generateReport({ reportType: 'revocation', format: 'csv' })).format).toBe('csv');
+  });
+
+  it('SPIFFE: gives the activity of a domain only to an admin', async () => {
+    const domain = { name: 'corp.example', activity: [{ id: 'a' }] };
+    vi.spyOn(getSpiffeService(), 'get').mockResolvedValue(domain as never);
+    vi.spyOn(getSpiffeService(), 'activity').mockResolvedValue({ hasMore: false, items: [] });
+    const [user, admin] = [await caller('user'), await caller('admin')];
+    await expect(user.spiffe.activity({ name: 'corp.example' })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    expect(await admin.spiffe.activity({ name: 'corp.example' })).toMatchObject({ items: [] });
+    expect(await user.spiffe.get({ name: 'corp.example' })).toEqual({ name: 'corp.example', activity: [] });
+    expect(await admin.spiffe.get({ name: 'corp.example' })).toEqual(domain);
   });
 
   it('has no roles without OIDC', async () => {

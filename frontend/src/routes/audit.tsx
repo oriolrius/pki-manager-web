@@ -34,7 +34,7 @@ function DraftFilter({ id, label, value, onChange, ...input }: { id: string; lab
   return <Filter id={id} label={label}><input id={id} className={INPUT} maxLength={200} autoComplete="off" {...input} value={draft} onChange={(e) => setDraft(e.target.value)} /></Filter>;
 }
 
-function ObjectLink({ exists, type, id, onFilter }: { exists: boolean; type: string; id: string | null; onFilter: (id: string) => void }) {
+function ObjectLink({ exists, type, id, name, onFilter }: { exists: boolean; type: string; id: string | null; name: unknown; onFilter: (id: string) => void }) {
   if (!id) return <>{type}</>;
   const className = 'text-primary underline';
   // A deleted object has no page, and a row of the key store can have the ID of a different object.
@@ -44,6 +44,7 @@ function ObjectLink({ exists, type, id, onFilter }: { exists: boolean; type: str
       {type} <span className="break-all font-mono text-xs">{id}</span>{' '}
       {page === 'ca' && <Link to="/cas/$id" params={{ id }} className={className}>Open</Link>}
       {page === 'certificate' && <Link to="/certificates/$id" params={{ id }} className={className}>Open</Link>}
+      {page === 'spiffe_domain' && typeof name === 'string' && <Link to="/spiffe/domain" search={{ domain: name }} className={className}>Open</Link>}
       {page === 'ssh_ca' && <Link to="/ssh/cas/$id" params={{ id }} className={className}>Open</Link>}
       {page === 'ssh_host' && <Link to="/ssh/hosts/$id" params={{ id }} className={className}>Open</Link>}{' '}
       <button type="button" className={className} onClick={() => onFilter(id)}>Only this object</button>
@@ -127,7 +128,7 @@ function AuditPage() {
                     </tr>
                     {open === row.id && (
                       <tr><td colSpan={6} className="space-y-2 bg-muted/30 px-4 py-3">
-                        <p>Object: <ObjectLink exists={row.objectExists} type={row.entityType} id={row.entityId} onFilter={(object) => set({ object })} /></p>
+                        <p>Object: <ObjectLink exists={row.objectExists} type={row.entityType} id={row.entityId} name={row.details?.name} onFilter={(object) => set({ object })} /></p>
                         {row.actorId && <p>ID of the caller: <span className="break-all font-mono text-xs">{row.actorId}</span></p>}
                         <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-all rounded-md border bg-background p-3 text-xs">{JSON.stringify(row.details ?? {}, null, 2)}</pre>
                       </td></tr>

@@ -1,5 +1,6 @@
 import { createFileRoute, Link, Outlet, useMatchRoute } from '@tanstack/react-router';
-import { Fingerprint, LayoutDashboard, Plus } from 'lucide-react';
+import { Fingerprint, LayoutDashboard, Play, Plus } from 'lucide-react';
+import { WhatChanges, WhatIsIt } from '@/components/spiffe/Explainer';
 import { HealthPill } from '@/components/spiffe/HealthPill';
 import { TrustPath } from '@/components/spiffe/TrustPath';
 import { Callout } from '@/components/ssh/Callout';
@@ -20,13 +21,14 @@ function SpiffeSection() {
       <div className="flex min-w-0 items-start gap-3">
         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10"><Fingerprint className="h-5 w-5 text-primary" /></div>
         <div>
-          <h1 className="text-2xl font-bold">Workload Identity</h1>
-          <p className="text-sm text-muted-foreground">Give each program its own short-lived identity, with SPIFFE and SPIRE. No passwords.</p>
+          <h1 className="text-2xl font-bold">Workload Identity <span className="whitespace-nowrap text-base font-medium text-muted-foreground">SPIFFE and SPIRE</span></h1>
+          <p className="text-sm text-muted-foreground">Your programs prove who they are with a short-lived certificate, not with a password in a file.</p>
         </div>
       </div>
       <nav aria-label="Workload Identity" className="flex border-y bg-muted/30">
         <Link to="/spiffe" activeOptions={{ exact: true }} inactiveProps={idle} activeProps={active}><LayoutDashboard className="h-4 w-4" />Overview</Link>
         <Link to="/spiffe/domains/new" inactiveProps={idle} activeProps={active}><Plus className="h-4 w-4" />New domain</Link>
+        <Link to="/spiffe/demo" inactiveProps={idle} activeProps={active}><Play className="h-4 w-4" />Demo</Link>
       </nav>
       {isIndex ? <SpiffeOverview /> : <Outlet />}
     </div>
@@ -39,7 +41,7 @@ export function SpiffeOverview() {
 
   if (domains.isLoading) return <p className="py-8 text-center text-muted-foreground">Loading...</p>;
   if (domains.isError) return <p role="alert" className="py-8 text-center text-destructive">Cannot read the domains: {domains.error.message}</p>;
-  const list = domains.data ?? [];
+  const list = (domains.data ?? []).filter((d) => !d.demo);
   const late = list.filter((d) => d.health === 'expired' || d.health === 'renewal_late');
 
   return (
@@ -53,14 +55,26 @@ export function SpiffeOverview() {
         </Callout>
       ))}
 
-      {list.length === 0 ? (
-        <section className="rounded-lg border bg-card p-6">
-          <h2 className="text-lg font-semibold">Set up your first domain</h2>
-          <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-            A domain is a group of programs that trust each other. PKI Manager makes a new root for it, and gives you the files to start the identity server (SPIRE).
-          </p>
-          <Link to="/spiffe/domains/new" className="mt-4 inline-flex min-h-10 items-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90">New domain</Link>
+      {list.length === 0 && (
+        <section aria-labelledby="what-is-it" className="rounded-lg border bg-card p-4">
+          <h2 id="what-is-it" className="mb-2 text-lg font-semibold">A password in a configuration file is easy to copy</h2>
+          <WhatIsIt />
         </section>
+      )}
+
+      {list.length === 0 ? (
+        <div className="grid gap-4 md:grid-cols-2">
+          <section className="flex flex-col items-start rounded-lg border bg-card p-6">
+            <h2 className="text-lg font-semibold">See it work first</h2>
+            <p className="mb-4 mt-1 text-sm text-muted-foreground">One command on a machine with Docker. A FastAPI app reads PostgreSQL with no password, and four other clients are refused.</p>
+            <Link to="/spiffe/demo" className="mt-auto inline-flex min-h-10 items-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90">Try the demo</Link>
+          </section>
+          <section className="flex flex-col items-start rounded-lg border bg-card p-6">
+            <h2 className="text-lg font-semibold">Set up your first domain</h2>
+            <p className="mb-4 mt-1 text-sm text-muted-foreground">A domain is a group of programs that trust the same root certificate. PKI Manager makes the root, and one command starts the SPIRE server.</p>
+            <Link to="/spiffe/domains/new" className="mt-auto inline-flex min-h-10 items-center rounded-md border px-4 py-2 text-sm font-medium hover:bg-muted">Create a domain</Link>
+          </section>
+        </div>
       ) : (
         <section aria-label="Domains" className="overflow-x-auto rounded-lg border">
           <table className="w-full text-sm">
@@ -79,6 +93,18 @@ export function SpiffeOverview() {
             </tbody>
           </table>
         </section>
+      )}
+
+      {list.length === 0 ? (
+        <section aria-labelledby="what-changes" className="rounded-lg border bg-card p-4">
+          <h2 id="what-changes" className="mb-2 font-semibold">What changes for you</h2>
+          <WhatChanges />
+        </section>
+      ) : (
+        <details className="rounded-lg border bg-card">
+          <summary className="cursor-pointer px-4 py-3 font-semibold">What are SPIFFE and SPIRE?</summary>
+          <div className="space-y-6 border-t p-4"><WhatIsIt /><WhatChanges /></div>
+        </details>
       )}
 
       <section className="rounded-lg border bg-card p-4">

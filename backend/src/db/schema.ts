@@ -167,6 +167,8 @@ export const spiffeTrustDomains = sqliteTable('spiffe_trust_domains', {
   name: text('name').notNull().unique(),
   caId: text('ca_id').notNull().unique().references(() => certificateAuthorities.id, { onDelete: 'restrict' }),
   nodeCaId: text('node_ca_id').notNull().unique().references(() => certificateAuthorities.id, { onDelete: 'restrict' }),
+  // A demo domain is the exception: a person can remove it with its CAs and keys.
+  demo: integer('demo', { mode: 'boolean' }).notNull().default(false),
   // stopped: no new intermediate; it can start again. archived: final.
   status: text('status', { enum: ['active', 'stopped', 'archived'] }).notNull().default('active'),
   serverAddress: text('server_address').notNull(),
@@ -175,7 +177,10 @@ export const spiffeTrustDomains = sqliteTable('spiffe_trust_domains', {
   pkiTlsCaPem: text('pki_tls_ca_pem'),
   createdAt: integer('created_at', { mode: 'timestamp' }).notNull().default(sql`(unixepoch())`),
   updatedAt: integer('updated_at', { mode: 'timestamp' }).notNull().default(sql`(unixepoch())`),
-});
+}, (table) => [
+  // One demo at a time, also when two people start it together.
+  uniqueIndex('uq_spiffe_trust_domains_demo').on(table.demo).where(sql`demo = 1`),
+]);
 
 // Each intermediate CA that a domain root signed for a SPIRE server.
 export const spiffeIntermediates = sqliteTable('spiffe_intermediates', {
@@ -190,6 +195,21 @@ export const spiffeIntermediates = sqliteTable('spiffe_intermediates', {
   createdAt: integer('created_at', { mode: 'timestamp' }).notNull().default(sql`(unixepoch())`),
 }, (table) => ({
   domainIdx: index('idx_spiffe_intermediates_domain').on(table.domainId, table.createdAt),
+}));
+
+// One-time codes for the install command. The code itself is not stored.
+export const spiffeInstallCodes = sqliteTable('spiffe_install_codes', {
+  id: text('id').primaryKey(),
+  domainId: text('domain_id').notNull().references(() => spiffeTrustDomains.id, { onDelete: 'cascade' }),
+  codeHash: text('code_hash').notNull().unique(),
+  createdBy: text('created_by'),
+  createdAt: integer('created_at', { mode: 'timestamp' }).notNull().default(sql`(unixepoch())`),
+  expiresAt: integer('expires_at', { mode: 'timestamp' }).notNull(),
+  cancelledAt: integer('cancelled_at', { mode: 'timestamp' }),
+  usedAt: integer('used_at', { mode: 'timestamp' }),
+  usedIp: text('used_ip'),
+}, (table) => ({
+  domainIdx: index('idx_spiffe_install_codes_domain').on(table.domainId, table.createdAt),
 }));
 
 export type SpiffeTrustDomain = typeof spiffeTrustDomains.$inferSelect;

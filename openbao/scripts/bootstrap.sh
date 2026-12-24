@@ -126,6 +126,16 @@ admin_token() {
   export BAO_TOKEN
 }
 
+# "Unsealed" comes some moments before the storage accepts writes. Until then each request fails with
+# "internal error", because OpenBao cannot write its audit record. On a busy machine this takes seconds.
+wait_ready() {
+  i=0
+  until bao token lookup >/dev/null 2>&1; do
+    i=$((i + 1)); [ "$i" -le 30 ] || { log "OpenBao does not accept the admin token after 30 s; continuing to show its error"; return; }
+    sleep 1
+  done
+}
+
 enable_transit() {
   if bao read -format=json "sys/mounts/$1" >/dev/null 2>&1; then
     log "transit mount '$1' exists"
@@ -168,6 +178,7 @@ cmd_configure() {
     [ "$mount" != "$BACKUP_MOUNT" ] || die "'$BACKUP_MOUNT' is the backup marker mount: use another Transit mount"
   done
   [ "$OPENBAO_TRANSIT_MOUNT" != "$OPENBAO_SSH_MOUNT" ] && [ "$OPENBAO_TRANSIT_MOUNT" != "$OPENBAO_RA_MOUNT" ] && [ "$OPENBAO_SSH_MOUNT" != "$OPENBAO_RA_MOUNT" ] || die "use distinct Transit mounts for X.509, SSH and SCEP"
+  wait_ready
   enable_transit "$OPENBAO_TRANSIT_MOUNT" "PKI Manager X.509 keys"
   enable_transit "$OPENBAO_SSH_MOUNT" "PKI Manager SSH CA keys"
   enable_transit "$OPENBAO_RA_MOUNT" "PKI Manager SCEP RA keys"
