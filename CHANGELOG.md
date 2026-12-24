@@ -1,3 +1,21 @@
+## v4.2.1 (2026-12-24)
+
+**Security updates of the dependencies**
+
+This release updates the packages of 18 open Dependabot alerts. PKI Manager has no new functions, no API change and no database migration.
+
+- **Backend image**: `semver` 7.8.6, `minimatch` 11.0.13 and `axios` 1.22.0. The backend loads only `semver`, through Fastify. The other two are files in the image that the backend does not use.
+- **Kubernetes issuer**: `go-openapi/swag` 0.27.1 and `jsonpointer` 1.0.0.
+- **Build, test and website tools only**: `cross-spawn`, `parse5`, `css-select`, `css-what` and `domutils`. They are not in the images of PKI Manager.
+
+**Upgrade**
+
+Change the image tags to `4.2.1`. To go back, use the `4.2.0` images with the same database. If you come from a version older than 4.2.0, read the notes of 4.2.0 first.
+
+### Fix
+
+- **deps**: update the packages of 18 Dependabot alerts
+
 ## v4.2.0 (2026-12-24)
 
 **Workload identity with SPIFFE and SPIRE, and an audit log page**
